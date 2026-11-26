@@ -1,6 +1,6 @@
-# Converte Mais
+# Letrante
 
-O **Converte Mais** é uma ferramenta web que ajuda a transformar conteúdos de PDFs em texto formatado e HTML. O usuário trabalha com marcadores simples inseridos no texto, e a aplicação converte esse conteúdo para facilitar sua reutilização em documentos e plataformas de ensino.
+O **Letrante** é uma ferramenta web que ajuda a transformar conteúdos de PDFs em texto formatado e HTML. O usuário trabalha com marcadores simples inseridos no texto, e a aplicação converte esse conteúdo para facilitar sua reutilização em documentos e plataformas de ensino.
 
 
 > **Em atualização:** A ferramenta está passando por uma remodelação geral, que inclui mudanças nos estilos, nas cores e na identidade visual, além da atualização e expansão de funcionalidades. O objetivo é tornar a experiência mais moderna, clara e prática.
@@ -18,7 +18,7 @@ O **Converte Mais** é uma ferramenta web que ajuda a transformar conteúdos de 
 
 ## Como usar
 
-1. Acesse [Converte Mais](https://converte-mais.vercel.app/).
+1. Acesse [Letrante](https://letrante.vercel.app/).
 2. Carregue um PDF na área ao lado do editor para consultar o material enquanto trabalha.
 3. Digite ou cole o conteúdo no editor e use os marcadores ou atalhos disponíveis.
 4. Clique em **GERAR** ou use `Ctrl + Enter` para converter.
@@ -99,4 +99,4 @@ Os marcadores são escritos no próprio texto. Use `(p)` para separar parágrafo
 
 ---
 
-*Última autalização: 20/11/2026*
+*Última autalização: 26/11/2026*
