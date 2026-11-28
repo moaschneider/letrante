@@ -7,6 +7,7 @@
   <title>Letrante - edição, normalização e conversão de textos</title>
 
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined">
 
 </head>
 
@@ -26,15 +27,33 @@
 
       <textarea id="textInput"></textarea>
 
-      <div class="buttons">
-        <button id="copyTextButton">Copiar Texto</button>
-        <button id="copyHtmlButton">Copiar HTML</button>
-        <button id="openPdfPanel" onclick="openPdfPanel()">Carregar PDF</button>
-        <button id="generateButton" class="tooltip" onclick="generateText()">Gerar
-          <span class="tooltiptext">Ctrl + Enter</span>
-        </button>
+      <div class="editor-controls">
+        <div id="markerToolbar" class="marker-toolbar" role="group" aria-label="Inserir marcadores no editor">
+          <button type="button" class="marker-toolbar__button" data-marker-key="p" aria-label="Inserir parágrafo" title="Parágrafo"><span class="marker-toolbar__icon" aria-hidden="true">format_paragraph</span></button>
+          <button type="button" class="marker-toolbar__button" data-marker-key="h1" aria-label="Inserir título nível 1" title="Título nível 1"><span class="marker-toolbar__icon" aria-hidden="true">format_h1</span></button>
+          <button type="button" class="marker-toolbar__button" data-marker-key="h2" aria-label="Inserir título nível 2" title="Título nível 2"><span class="marker-toolbar__icon" aria-hidden="true">format_h2</span></button>
+          <button type="button" class="marker-toolbar__button" data-marker-key="strong" aria-label="Inserir marcador de negrito" title="Negrito"><span class="marker-toolbar__icon" aria-hidden="true">format_bold</span></button>
+          <button type="button" class="marker-toolbar__button" data-marker-key="em" aria-label="Inserir marcador de itálico" title="Itálico"><span class="marker-toolbar__icon" aria-hidden="true">format_italic</span></button>
+          <button type="button" class="marker-toolbar__button" data-marker-key="ul" aria-label="Inserir item de lista não ordenada" title="Lista não ordenada"><span class="marker-toolbar__icon" aria-hidden="true">format_list_bulleted</span></button>
+          <button type="button" class="marker-toolbar__button" data-marker-key="ol" aria-label="Inserir item de lista ordenada" title="Lista ordenada"><span class="marker-toolbar__icon" aria-hidden="true">format_list_numbered</span></button>
+          <button type="button" class="marker-toolbar__button" data-marker-key="blockquote" aria-label="Inserir bloco de citação" title="Bloco de citação"><span class="marker-toolbar__icon" aria-hidden="true">format_quote</span></button>
+          <button type="button" class="marker-toolbar__button" data-marker-key="box" aria-label="Inserir caixa de texto" title="Caixa de texto"><span class="marker-toolbar__icon" aria-hidden="true">article</span></button>
+          <button type="button" class="marker-toolbar__button" data-marker-key="table" aria-label="Inserir tabela" title="Tabela"><span class="marker-toolbar__icon" aria-hidden="true">table</span></button>
+          <button type="button" class="marker-toolbar__button" data-marker-key="img" aria-label="Inserir imagem" title="Imagem"><span class="marker-toolbar__icon" aria-hidden="true">image</span></button>
+          <button type="button" class="marker-toolbar__button" data-marker-key="code" aria-label="Inserir code" title="Code"><span class="marker-toolbar__icon" aria-hidden="true">code</span></button>
+          <button type="button" class="marker-toolbar__button" data-marker-key="codeblock" aria-label="Inserir codeblock" title="Codeblock"><span class="marker-toolbar__icon" aria-hidden="true">code_blocks</span></button>
+          <button type="button" class="marker-toolbar__button" data-marker-key="hr" aria-label="Inserir linha horizontal" title="Linha horizontal"><span class="marker-toolbar__icon" aria-hidden="true">horizontal_rule</span></button>
+          <button type="button" class="marker-toolbar__button" data-marker-key="ref" aria-label="Inserir marcação de autoria" title="Autor de citação"><span class="marker-toolbar__icon" aria-hidden="true">attribution</span></button>
+          
+          <div class="buttons">
+          <button id="copyTextButton" aria-label="Copiar texto" title="Copiar texto"><span class="marker-toolbar__icon" aria-hidden="true">content_copy</span></button>
+          <button id="copyHtmlButton" title="Copiar HTML"><span class="marker-toolbar__icon" aria-hidden="true">html</span></button>
+          <button id="openPdfPanel" title="Carregar PDF" onclick="openPdfPanel()"><span class="marker-toolbar__icon" aria-hidden="true">attach_file</span></button>
+          <!-- <button id="generateButton" aria-label="Gerar" title="Gerar (Ctrl + Enter)" onclick="generateText()"><span class="marker-toolbar__icon" aria-hidden="true">play_arrow</span></button> -->
+        </div>
       </div>
-
+      </div>
+      
       <div class="textos">
         <div id="formatadoContainer" class="textos__html border">
           <div id="htmlResultado"></div>

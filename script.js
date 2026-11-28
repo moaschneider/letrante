@@ -5,11 +5,11 @@ const textInput = document.getElementById('textInput');
 function openPdfPanel() {
     if (pdfPanel.style.display === "none") {
         pdfPanel.style.display = "block";
-        document.getElementById('textInput').style.resize = "both";
+        // document.getElementById('textInput').style.resize = "both";
     }
     else {
         pdfPanel.style.display = "none";
-        textInput.style.resize = "vertical";
+        // textInput.style.resize = "vertical";
         textInput.style.width = "100%";
     }
 }
@@ -124,7 +124,12 @@ function limpaTexto(texto){
 }
 
 // ::: 1 - RECEBE O TEXTO, REMOVE ESPAÇOS E QUEBRAS EXCESSIVAS E PROCESSA PARÁGRAFOS :::
+const AUTO_GENERATE_DELAY = 1000;
+let autoGenerateTimeout;
+
 function generateText() {
+    clearTimeout(autoGenerateTimeout);
+    autoGenerateTimeout = null;
     
     // let textInput = document.getElementById('textInput').value;
     let textInputValue = textInput.value;
@@ -168,6 +173,14 @@ function generateText() {
     }
 }
 
+textInput.addEventListener('input', () => {
+    clearTimeout(autoGenerateTimeout);
+    autoGenerateTimeout = setTimeout(() => {
+        autoGenerateTimeout = null;
+        generateText();
+    }, AUTO_GENERATE_DELAY);
+});
+
 // function removeEspacamentoDuplicado(html) {
 //     // Regex que encontra uma ou mais repetições consecutivas de <p><br></p>
 //     const regex = /(<p><br><\/p>\s*)+/g;
@@ -195,7 +208,7 @@ function processarParagrafos(paragraphs) {
     
     else if (paragraph.startsWith('(precode)')) {
         const precodeContent = paragraph.replace('(precode)', '');
-        htmlOutput += `<pre>\n<code>${converteInlineTags(precodeContent)}</code>\n</pre>\n\n`;
+        htmlOutput += `<pre><code>${converteInlineTags(precodeContent)}</code></pre>\n\n`;
     }
 
     else if (paragraph.startsWith('(codeblock)')) {
@@ -204,7 +217,7 @@ function processarParagrafos(paragraphs) {
         
         htmlOutput += `<div style="background: #ffffff; border: solid gray; border-width: 0.01em 0.01em 0.01em 0.8em; padding: 0.02em 0.6em; overflow: auto; width: auto;">\n\n`;
             
-        htmlOutput += `  <pre style="margin: 0; line-height: 125%;">${converteHtmlToEntityNames(codeblockContent)}</pre>\n\n</div>\n\n`;
+        htmlOutput += `  <pre style="margin: 0; line-height: 125%;">\n${converteHtmlToEntityNames(codeblockContent)}\n</pre>\n\n</div>\n\n`;
     }
     
     else {
@@ -469,7 +482,7 @@ const atalhos = {
     box: {marcador: "\n(p)(box)(p)\n\n(p)(/box)(p)\n\n", tecla: "o", antes: "\n(p)(box)(p)\n\n", depois: "\n\n(p)(/box)(p)\n" },
     pre: {marcador: "(pre)", tecla: "p"},
     br: {marcador: "(br)", tecla: "q"},
-    ref: {marcador: "(ref [ ] )", tecla: "r", antes: "(ref [", depois: "])"},
+    ref: {marcador: "(ref [ ])", tecla: "r", antes: "(ref [", depois: "])"},
     p: {marcador: "(p)", tecla: "s"},
     sub: {marcador: "(sub)", tecla: "u"},
     strong: {marcador: "(st)", tecla: "x"},
@@ -537,7 +550,39 @@ function insertTextAtCursor(text) {
 
     // Foco de volta para a área de texto
     textInput.focus();
+    notifyTextInputChanged();
 }
+
+function notifyTextInputChanged() {
+    textInput.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function replaceTextRange(text, start, end) {
+    textInput.setRangeText(text, start, end, 'end');
+    notifyTextInputChanged();
+}
+
+function insertShortcutAtSelection(shortcut) {
+    const start = textInput.selectionStart;
+    const end = textInput.selectionEnd;
+
+    if (start !== end && shortcut.antes && shortcut.depois) {
+        const selectedText = textInput.value.slice(start, end);
+        replaceTextRange(`${shortcut.antes}${selectedText}${shortcut.depois}`, start, end);
+        textInput.focus();
+        return;
+    }
+
+    insertTextAtCursor(shortcut.marcador);
+}
+
+document.querySelectorAll('#markerToolbar [data-marker-key]').forEach(button => {
+    button.addEventListener('mousedown', event => event.preventDefault());
+    button.addEventListener('click', () => {
+        const shortcut = atalhos[button.dataset.markerKey];
+        insertShortcutAtSelection(shortcut);
+    });
+});
 
 // Definições das teclas de atalho
 addEventListener('keydown', function(event){
@@ -678,7 +723,7 @@ textInput.addEventListener('keydown', function(event) {
         let newText = before + selectedText + after;
         
         // Atualiza o conteúdo do textInput com os marcadores
-        textInput.setRangeText(newText, start, end, 'end');
+        replaceTextRange(newText, start, end);
     }
 
     if (event.altKey && event.key === atalhos["box"]["tecla"]) {
@@ -697,7 +742,7 @@ textInput.addEventListener('keydown', function(event) {
         let newText = before + selectedText + after;
         
         // Atualiza o conteúdo do textInput com os marcadores
-        textInput.setRangeText(newText, start, end, 'end');
+        replaceTextRange(newText, start, end);
     } 
 
     if (event.altKey && event.key === atalhos["blockquote"]["tecla"]) {
@@ -716,7 +761,7 @@ textInput.addEventListener('keydown', function(event) {
         let newText = before + selectedText + after;
         
         // Atualiza o conteúdo do textInput com os marcadores
-        textInput.setRangeText(newText, start, end, 'end');
+        replaceTextRange(newText, start, end);
     } 
 
     if (event.altKey && event.ctrlKey && event.key === atalhos["ul"]["tecla"]) {
@@ -735,7 +780,7 @@ textInput.addEventListener('keydown', function(event) {
         );
 
         // Atualiza o conteúdo uma única vez, preservando o restante do texto.
-        textInput.setRangeText(newText, start, end, 'end');
+        replaceTextRange(newText, start, end);
     } else if (event.altKey && event.key.toLowerCase() === atalhos["ul"]["tecla"]) {
         event.preventDefault(); // Evita o comportamento padrão
         insertTextAtCursor(atalhos["ul"]["marcador"]); // Insere o texto "(ul)"
@@ -778,7 +823,7 @@ textInput.addEventListener('keydown', function(event) {
         let newText = processedLines.join('\n');
         
         // Atualiza o conteúdo do textInput com o novo texto sem perder o restante do conteúdo
-        textInput.setRangeText(newText, start, end, 'end');
+        replaceTextRange(newText, start, end);
     } else if (event.altKey && event.key.toLowerCase() === atalhos["ol"]["tecla"]) {
         event.preventDefault(); // Evita o comportamento padrão
         insertTextAtCursor(atalhos["ol"]["marcador"]); // Insere o texto "(ol)"
@@ -795,7 +840,7 @@ textInput.addEventListener('keydown', function(event) {
         if (selectedText) {
             // If text is selected, wrap it in the reference markup
             let newText = `(ref [${selectedText}])`;
-            textInput.setRangeText(newText, start, end, 'end');
+            replaceTextRange(newText, start, end);
         } else {
             // If no text is selected, insert the empty reference markup
             insertTextAtCursor(atalhos["ref"]["marcador"]);
@@ -814,6 +859,7 @@ function carregarTexto() {
     const textoSalvo = localStorage.getItem('textoSalvo');
     if (textoSalvo) {
         textInput.value = textoSalvo;
+        notifyTextInputChanged();
     }
 }
 
