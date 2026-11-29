@@ -56,7 +56,7 @@ Os marcadores são escritos no próprio texto. Use `(p)` para separar parágrafo
 
 | Marcador | Função | HTML gerado | Atalho |
 | --- | --- | --- | --- |
-| `(table) ... (table)` | Delimita uma tabela. Separe células com `;` e linhas com `;;`. | `<table><tr><td>` | Alt + B |
+| `(table)` | Inicia uma tabela, que segue até a próxima tag estrutural. Tabelas antigas com `(table)` de fechamento continuam aceitas. Separe células com `;` e linhas com `;;`. | `<table><tr><td>` | Alt + B |
 | `(th)` | Define uma célula de cabeçalho. | `<th>` | Alt + H |
 | `(th):` | Define uma célula de cabeçalho centralizada. | `<th style="text-align: center">` | Alt + J |
 | `:` no início de uma célula | Centraliza o conteúdo da célula. | `<td style="text-align: center">` | — |

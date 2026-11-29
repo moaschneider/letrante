@@ -395,6 +395,49 @@ function addAutoClosingBlockBoundaries(text) {
     );
 }
 
+function addAutoClosingTableBoundaries(text) {
+    const tableMarkerPattern = /\(table\)/g;
+    let contentStart = 0;
+    let output = '';
+    let tableMarker;
+
+    while ((tableMarker = tableMarkerPattern.exec(text)) !== null) {
+        const tableContentStart = tableMarker.index + '(table)'.length;
+        const closingTableIndex = text.indexOf('(table)', tableContentStart);
+        const paragraphBoundaryIndex = text.indexOf('(p)', tableContentStart);
+        const hasLegacyClosingTag = closingTableIndex >= 0
+            && (paragraphBoundaryIndex < 0 || closingTableIndex < paragraphBoundaryIndex);
+        const structuralTagPattern = new RegExp(STRUCTURAL_TAG_PATTERN.source, 'g');
+        structuralTagPattern.lastIndex = tableContentStart;
+        const structuralBoundary = structuralTagPattern.exec(text);
+        const structuralBoundaryIndex = structuralBoundary
+            ? structuralBoundary.index
+            : text.length;
+        const boundaryIndex = Math.min(
+            structuralBoundaryIndex,
+            paragraphBoundaryIndex < 0 ? text.length : paragraphBoundaryIndex
+        );
+
+        output += text.slice(contentStart, tableMarker.index);
+
+        if (hasLegacyClosingTag) {
+            const closingTagEnd = closingTableIndex + '(table)'.length;
+            output += `(p)${text.slice(tableMarker.index, closingTagEnd)}(p)`;
+            contentStart = closingTagEnd;
+            tableMarkerPattern.lastIndex = closingTagEnd;
+            continue;
+        }
+
+        output += `(p)${text.slice(tableMarker.index, boundaryIndex)}(table)(p)`;
+        contentStart = boundaryIndex;
+
+        if (boundaryIndex === text.length) break;
+        tableMarkerPattern.lastIndex = boundaryIndex;
+    }
+
+    return output + text.slice(contentStart);
+}
+
 function addPrecodeBoundaries(text) {
     const precodeStartPattern = /\(precode\)/g;
     let contentStart = 0;
@@ -436,7 +479,9 @@ function generateText() {
     autoGenerateTimeout = null;
     
     // let textInput = document.getElementById('textInput').value;
-    const textInputValue = addPrecodeBoundaries(addAutoClosingBlockBoundaries(textInput.value));
+    const textInputValue = addAutoClosingTableBoundaries(
+        addPrecodeBoundaries(addAutoClosingBlockBoundaries(textInput.value))
+    );
     
     // Reset references array at the start of each generation
     references = [];
@@ -649,15 +694,6 @@ function renderNestedLists(items, indentation = 0) {
     return html;
 }
 
-// function removeEspacamentoDuplicado(html) {
-//     // Regex que encontra uma ou mais repetições consecutivas de <p><br></p>
-//     const regex = /(<p><br><\/p>\s*)+/g;
-    
-//     // Substitui qualquer repetição por apenas uma ocorrência
-//     return html.replace(regex, '<p><br></p>\n\n');
-// }
-
-
 // ::: 2 - PROCESSA OS PARÁGRAFOS ::: 
 function processarParagrafos(paragraphs) {
     let photoNumber = 1;
@@ -721,7 +757,7 @@ function processarParagrafos(paragraphs) {
             const boxContent = paragraph.replace('(/box)', '').trim();
             
             // Envolve o conteúdo com a tag </div>
-            htmlOutput += `${boxContent}</div>\n\n\n`;
+            htmlOutput += `${boxContent}</div>\n\n`;
 
 
         } else if (paragraph.startsWith('(block)')) {
@@ -881,7 +917,7 @@ const atalhos = {
     h5: {marcador: "##### ", tecla: "5"},
     h6: {marcador: "###### ", tecla: "6"},
     // ul2: {marcador: "(ul) ", tecla: "a"},
-    table: {marcador: "\n(p)(table)\n\n(table)(p)\n", tecla: "b", antes: "\n(p)(table)\n", depois: "\n(table)(p)\n"},
+    table: {marcador: "(table)", tecla: "b", prefixOnly: true},
     code: {marcador: "(code) ", tecla: "c"},
     precode: {marcador: "(precode) ", tecla: "ç", prefixOnly: true},
     ul: {marcador: "(ul) ", tecla: "d"},
@@ -1129,21 +1165,7 @@ textInput.addEventListener('keydown', function(event) {
 
     if (event.altKey && event.key === atalhos["table"]["tecla"]) {
         event.preventDefault(); // Evita o comportamento padrão
-        
-        // Pega a posição de início e fim da seleção de texto
-        let start = textInput.selectionStart;
-        let end = textInput.selectionEnd;
-        
-        // O texto selecionado
-        let selectedText = textInput.value.substring(start, end);
-        
-        // Adiciona os marcadores (p)(table) antes e depois da seleção
-        let before = atalhos["table"]["antes"];
-        let after = atalhos["table"]["depois"];
-        let newText = before + selectedText + after;
-        
-        // Atualiza o conteúdo do textInput com os marcadores
-        replaceTextRange(newText, start, end);
+        insertShortcutAtSelection(atalhos["table"]);
     }
 
     if (event.altKey && event.key === atalhos["box"]["tecla"]) {
@@ -1343,8 +1365,7 @@ function textToHtmlTable(text, columnSeparator = ";", rowSeparator = ";;") {
         html += "  </tr>\n";
     });
 
-    html += "</table>\n\n";
-    html += "<p><br></p>";
+    html += "</table>";
 
     // Reverte os valores temporários para ";"
     html = html
