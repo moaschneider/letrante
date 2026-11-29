@@ -230,7 +230,6 @@ footer {
 
 #copyTextButton,
 #copyHtmlButton,
-#openPdfPanel,
 #generateButton,
 #shortcutsButton {
     font-family: var(--regular-font);
@@ -239,8 +238,7 @@ footer {
     border: 0;
 }
 
-#copyTextButton .marker-toolbar__icon,
-#openPdfPanel .marker-toolbar__icon {
+#copyTextButton .marker-toolbar__icon {
     font-size: 18px;
 }
 
@@ -261,7 +259,6 @@ footer {
 }
 
 #copyTextButton,
-#openPdfPanel,
 #copyHtmlButton {
     color: white;
     background-color: black;
@@ -399,21 +396,6 @@ blockquote {
     border: 0;
 }
 
-.pdf-viewer {
-    max-width: 100%;
-    width: 100%;
-    height: var(--height);
-    min-height: 150px;
-    overflow: auto;
-    resize: vertical;
-}
-
-.pdf-controls {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 12px;
-}
-
 .file-input {
     display: inline-block;
     font-family: var(--regular-font);
@@ -426,14 +408,3 @@ blockquote {
     padding: 8px 16px;
     cursor: pointer;
 }
-
-#pdfPanel {
-    display: none;
-}
-
-/* Usar 1080 px */
-/* @media screen and (max-width: 1100px) {
-    #pdfPanel {
-        display: none;
-    }
-} */

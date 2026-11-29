@@ -1,33 +1,3 @@
-const pdfPanel = document.getElementById('pdfPanel');
-const openPdfPanelButton = document.getElementById('openPdfPanel');
-const textInput = document.getElementById('textInput');
-
-function openPdfPanel() {
-    if (pdfPanel.style.display === "none") {
-        pdfPanel.style.display = "block";
-        // document.getElementById('textInput').style.resize = "both";
-    }
-    else {
-        pdfPanel.style.display = "none";
-        // textInput.style.resize = "vertical";
-        textInput.style.width = "100%";
-    }
-}
-
-// Configuração do painel de PDF
-const fileInput = document.getElementById('fileInput');
-const pdfFrame = document.getElementById('iframe');
-const fileInputLabel = document.getElementById('fileInputLabel');
-
-fileInput.addEventListener('change', () => {
-    const file = fileInput.files[0];
-
-    if (!file) return;
-
-    pdfFrame.src = URL.createObjectURL(file);
-    fileInputLabel.textContent = file.name.toUpperCase();
-});
-
 // Variáveis que recebem os diversos processamentos e que vão ser inseridas nas divs
 let htmlOutput = '';
 let htmlResultado = '';
