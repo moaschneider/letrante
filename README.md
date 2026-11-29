@@ -33,7 +33,7 @@ Os marcadores são escritos no próprio texto. Use `(p)` para separar parágrafo
 | Marcador | Função | HTML gerado | Atalho |
 | --- | --- | --- | --- |
 | `(p)` | Separa parágrafos. | `<p>` | Alt + S |
-| `# Título #` até `###### Título ######` | Cria títulos de nível 1 a 6. | `<h1>` a `<h6>` | Alt + 1 a Alt + 6 |
+| `# Título` até `###### Título` | Cria títulos de nível 1 a 6; o título termina na próxima tag estrutural, como `(p)`. Quebras de linha e espaços repetidos dentro dele são normalizados. O marcador final `#` continua aceito por compatibilidade. | `<h1>` a `<h6>` | Alt + 1 a Alt + 6 |
 | `(st)texto(st)` | Aplica negrito. | `<strong>` | Alt + X |
 | `(em)texto(em)` | Aplica itálico. | `<em>` | Alt + Z |
 | `(sub)texto(sub)` | Formata texto subscrito. | `<sub>` | Alt + U |
@@ -59,18 +59,18 @@ Os marcadores são escritos no próprio texto. Use `(p)` para separar parágrafo
 | `(th):` | Define uma célula de cabeçalho centralizada. | `<th style="text-align: center">` | Alt + J |
 | `:` no início de uma célula | Centraliza o conteúdo da célula. | `<td style="text-align: center">` | — |
 | `(colspan=n)` / `(rowspan=n)` | Mescla uma célula por colunas ou linhas, usando `n` como quantidade. | Atributos `colspan="n"` / `rowspan="n"` em `<td>` ou `<th>` | — |
-| `(img | URL | LEGENDA | FONTE | DESCRIÇÃO)` | Insere uma imagem com legenda, fonte e descrição. | `<figure>`, `<img>` e elementos de legenda/fonte | Alt + I |
+| `(img)` | Insere uma imagem de marcação. Também aceita parâmetros separados por `;`, como `(url)`, `(legenda)`, `(fonte)`, `(descrição)`, `(fundo)`, `(texto)`, `(alt)`, `(largura)` e `(altura)`. Não precisa de `(p)` antes ou depois. | `<figure>`, `<img>` e metadados opcionais | Alt + I |
 
 ### Citações, caixas e código
 
 | Marcador | Função | HTML gerado | Atalho |
 | --- | --- | --- | --- |
-| `(block)` / `(/block)` | Abre e fecha uma citação longa. | `<blockquote>` | Alt + K |
-| `(box)` / `(/box)` | Abre e fecha uma caixa de conteúdo destacada. | `<div>` com estilos | Alt + O |
+| `(block)` | Inicia uma citação longa; o conteúdo segue até a próxima tag estrutural, como `(p)`, `(ul)` ou `(table)`. `(/block)` continua aceito para citações antigas. | `<blockquote>` | Alt + K |
+| `(box)` | Inicia uma caixa de conteúdo destacada; o conteúdo segue até a próxima tag estrutural. `(/box)` continua aceito para caixas antigas. | `<div>` com estilos | Alt + O |
 | `(code)texto(code)` | Formata um trecho de código em linha. | `<code>` | Alt + C |
 | `(pre)` | Preserva espaços e formatação do texto que vem após o marcador. | `<div style="white-space: pre-wrap">` | Alt + P |
-| `(precode)` | Cria um bloco de código com as tags HTML `<pre><code>`. | `<pre><code>` | Alt + Ç |
-| `(codeblock)` | Cria um bloco de código formatado e exibe tags HTML como texto. | `<div><pre>` | Alt + N |
+| `(precode)` | Inicia um bloco de código; o conteúdo segue até a próxima tag estrutural, preservando quebras de linha e indentação. | `<pre><code>` | Alt + Ç |
+| `(codeblock)` | Inicia um bloco de código formatado; o conteúdo segue até a próxima tag estrutural, como `(p)`, `(ul)` ou `(table)`, sem precisar de tag de fechamento. Preserva a indentação e as quebras de linha internas. | `<div><pre>` | Alt + N |
 | `(ref [texto da referência])` | Marca uma referência, reunida automaticamente na saída. | `<ul><li>` na lista de referências | Alt + R |
 
 ## Futuras melhorias

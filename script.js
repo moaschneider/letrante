@@ -123,6 +123,275 @@ function limpaTexto(texto){
     .trim();                    // Remove espaços no início e no final
 }
 
+const STRUCTURAL_TAG_PATTERN = /\((?:precode|codeblock|pre|table|box|\/box|block|\/block|ul|ol|linha|pcent)\)|\(img(?=\s*\||[;)])/;
+
+function findTagEnd(text, startIndex) {
+    let depth = 0;
+
+    for (let index = startIndex; index < text.length; index++) {
+        if (text[index] === '(') {
+            depth++;
+        } else if (text[index] === ')') {
+            depth--;
+            if (depth === 0) return index;
+        }
+    }
+
+    return -1;
+}
+
+function splitParagraphAtImageMarkers(text) {
+    const imageStartPattern = /\(img(?=\s*\||[;)])/g;
+    const paragraphs = [];
+    let contentStart = 0;
+    let match;
+
+    while ((match = imageStartPattern.exec(text)) !== null) {
+        const tagEnd = findTagEnd(text, match.index);
+        if (tagEnd < 0) {
+            imageStartPattern.lastIndex = match.index + match[0].length;
+            continue;
+        }
+
+        paragraphs.push(text.slice(contentStart, match.index));
+        paragraphs.push(text.slice(match.index, tagEnd + 1));
+        contentStart = tagEnd + 1;
+        imageStartPattern.lastIndex = contentStart;
+    }
+
+    paragraphs.push(text.slice(contentStart));
+    return paragraphs;
+}
+
+function parseImageMarker(marker) {
+    const imageTag = marker.trim();
+    const tagEnd = findTagEnd(imageTag, 0);
+    if (!imageTag.startsWith('(img') || tagEnd !== imageTag.length - 1) return null;
+
+    const fields = Object.create(null);
+    const pipeSyntax = imageTag.match(/^\(img\s*\|/);
+
+    if (pipeSyntax) {
+        const values = imageTag.slice(pipeSyntax[0].length, -1).split('|').map(value => value.trim());
+        [fields.url, fields.caption, fields.source, fields.description, fields.backgroundColor, fields.textColor] = values;
+        return fields;
+    }
+
+    const parameters = imageTag
+        .slice('(img'.length, -1)
+        .replace(/^\s*;\s*/, '')
+        .trim();
+    if (!parameters) return fields;
+
+    const fieldNames = {
+        url: 'url',
+        src: 'url',
+        legenda: 'caption',
+        caption: 'caption',
+        fonte: 'source',
+        source: 'source',
+        descricao: 'description',
+        alt: 'alt',
+        fundo: 'backgroundColor',
+        background: 'backgroundColor',
+        texto: 'textColor',
+        text: 'textColor',
+        titulo: 'title',
+        title: 'title',
+        largura: 'width',
+        width: 'width',
+        altura: 'height',
+        height: 'height',
+        classe: 'className',
+        class: 'className',
+        id: 'id',
+        loading: 'loading',
+        decoding: 'decoding',
+        role: 'role'
+    };
+
+    parameters.split(';').forEach(parameter => {
+        const fieldMatch = parameter.match(/^\s*\(([^)]+)\)\s*([\s\S]*)$/);
+        if (!fieldMatch) return;
+
+        const fieldName = fieldMatch[1]
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase();
+        const field = Object.prototype.hasOwnProperty.call(fieldNames, fieldName)
+            ? fieldNames[fieldName]
+            : null;
+        const value = fieldMatch[2].trim();
+
+        if (field) {
+            fields[field] = value;
+        } else if (/^(?:aria-[a-z][a-z0-9-]*|data-[a-z][a-z0-9-]*)$/.test(fieldName)) {
+            if (!fields.attributes) fields.attributes = Object.create(null);
+            fields.attributes[fieldName] = value;
+        }
+    });
+
+    return fields;
+}
+
+function escapeHtml(value) {
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function splitTitleAtStructuralTag(text) {
+    const headingMatch = text.match(/^\s*(#{1,6})\s*/);
+    if (!headingMatch) return [text];
+
+    const titleContentStart = headingMatch[0].length;
+    const titleContent = text.slice(titleContentStart);
+    const boundary = STRUCTURAL_TAG_PATTERN.exec(titleContent);
+
+    if (!boundary) return [text];
+
+    const heading = `${headingMatch[1]} ${titleContent.slice(0, boundary.index)}`;
+    const remainingContent = titleContent.slice(boundary.index);
+    return [heading, remainingContent];
+}
+
+function splitParagraphAtTitleLines(text) {
+    if (/^\s*\((?:precode|codeblock|pre)\)/.test(text)) return [text];
+
+    const headingStart = /\r?\n[ \t]*(?=#{1,6})/g;
+    const paragraphs = [];
+    let contentStart = 0;
+    let match;
+
+    while ((match = headingStart.exec(text)) !== null) {
+        paragraphs.push(text.slice(contentStart, match.index));
+        contentStart = match.index + match[0].length;
+    }
+
+    paragraphs.push(text.slice(contentStart));
+    return paragraphs;
+}
+
+function splitParagraphAtCodeblocks(text) {
+    if (/^\s*\((?:precode|pre)\)/.test(text)) return [text];
+
+    const codeblockStart = /(^|\r?\n)[ \t]*\(codeblock\)/g;
+    const paragraphs = [];
+    let contentStart = 0;
+    let match;
+
+    while ((match = codeblockStart.exec(text)) !== null) {
+        const markerStart = match.index + match[0].length - '(codeblock)'.length;
+        const codeContentStart = markerStart + '(codeblock)'.length;
+        const codeContent = text.slice(codeContentStart);
+        const boundary = STRUCTURAL_TAG_PATTERN.exec(codeContent);
+        const codeblockEnd = boundary ? codeContentStart + boundary.index : text.length;
+
+        paragraphs.push(text.slice(contentStart, match.index));
+        paragraphs.push(text.slice(markerStart, codeblockEnd));
+        contentStart = codeblockEnd;
+
+        if (!boundary) {
+            contentStart = text.length;
+            break;
+        }
+
+        codeblockStart.lastIndex = codeblockEnd;
+    }
+
+    paragraphs.push(text.slice(contentStart));
+    return paragraphs;
+}
+
+function addAutoClosingTagBoundaries(text, tagName) {
+    const blockTagPattern = new RegExp(`\\(${tagName}\\)|\\(/${tagName}\\)`, 'g');
+    const openBlocks = [];
+    const pairedBlocks = new Map();
+    let blockTag;
+
+    while ((blockTag = blockTagPattern.exec(text)) !== null) {
+        if (blockTag[0] === `(${tagName})`) {
+            openBlocks.push(blockTag.index);
+        } else if (openBlocks.length > 0) {
+            pairedBlocks.set(openBlocks.pop(), blockTag.index);
+        }
+    }
+
+    const blockStartPattern = new RegExp(`\\(${tagName}\\)`, 'g');
+    let contentStart = 0;
+    let output = '';
+
+    while ((blockTag = blockStartPattern.exec(text)) !== null) {
+        const closingIndex = pairedBlocks.get(blockTag.index);
+        if (closingIndex !== undefined) {
+            blockStartPattern.lastIndex = closingIndex + `(/${tagName})`.length;
+            continue;
+        }
+
+        const contentStartIndex = blockTag.index + `(${tagName})`.length;
+        const content = text.slice(contentStartIndex);
+        const structuralBoundary = STRUCTURAL_TAG_PATTERN.exec(content);
+        const paragraphBoundaryIndex = text.indexOf('(p)', contentStartIndex);
+        const structuralBoundaryIndex = structuralBoundary
+            ? contentStartIndex + structuralBoundary.index
+            : text.length;
+        const contentEnd = Math.min(structuralBoundaryIndex, paragraphBoundaryIndex < 0 ? text.length : paragraphBoundaryIndex);
+
+        output += text.slice(contentStart, blockTag.index);
+        output += `(p)(${tagName})(p)`;
+        output += text.slice(contentStartIndex, contentEnd);
+        output += `(p)(/${tagName})(p)`;
+        contentStart = contentEnd;
+
+        if (contentEnd === text.length) break;
+        blockStartPattern.lastIndex = contentEnd;
+    }
+
+    return output + text.slice(contentStart);
+}
+
+function addAutoClosingBlockBoundaries(text) {
+    return ['block', 'box'].reduce(
+        (currentText, tagName) => addAutoClosingTagBoundaries(currentText, tagName),
+        text
+    );
+}
+
+function addPrecodeBoundaries(text) {
+    const precodeStartPattern = /\(precode\)/g;
+    let contentStart = 0;
+    let output = '';
+    let match;
+
+    while ((match = precodeStartPattern.exec(text)) !== null) {
+        const precodeContentStart = match.index + '(precode)'.length;
+        const precodeContent = text.slice(precodeContentStart);
+        const structuralBoundary = STRUCTURAL_TAG_PATTERN.exec(precodeContent);
+        const paragraphBoundaryIndex = text.indexOf('(p)', precodeContentStart);
+        const structuralBoundaryIndex = structuralBoundary
+            ? precodeContentStart + structuralBoundary.index
+            : text.length;
+        const precodeEnd = Math.min(
+            structuralBoundaryIndex,
+            paragraphBoundaryIndex < 0 ? text.length : paragraphBoundaryIndex
+        );
+
+        output += text.slice(contentStart, match.index);
+        output += '(p)(precode)';
+        output += text.slice(precodeContentStart, precodeEnd);
+        output += '(p)';
+        contentStart = precodeEnd;
+
+        if (precodeEnd === text.length) break;
+        precodeStartPattern.lastIndex = precodeEnd;
+    }
+
+    return output + text.slice(contentStart);
+}
+
 // ::: 1 - RECEBE O TEXTO, REMOVE ESPAÇOS E QUEBRAS EXCESSIVAS E PROCESSA PARÁGRAFOS :::
 const AUTO_GENERATE_DELAY = 1000;
 let autoGenerateTimeout;
@@ -132,13 +401,20 @@ function generateText() {
     autoGenerateTimeout = null;
     
     // let textInput = document.getElementById('textInput').value;
-    let textInputValue = textInput.value;
+    const textInputValue = addPrecodeBoundaries(addAutoClosingBlockBoundaries(textInput.value));
     
     // Reset references array at the start of each generation
     references = [];
     
     // Divide o texto em parágrafos usando (p)
-    const paragraphs = textInputValue.split('(p)').map(p => p.trim()).filter(p => p.length > 0);
+    const paragraphs = textInputValue
+        .split('(p)')
+        .flatMap(splitParagraphAtCodeblocks)
+        .flatMap(splitParagraphAtImageMarkers)
+        .flatMap(splitParagraphAtTitleLines)
+        .flatMap(splitTitleAtStructuralTag)
+        .map(paragraph => /^(?:\(codeblock\)|\(precode\))/.test(paragraph) ? paragraph : paragraph.trim())
+        .filter(paragraph => paragraph.length > 0);
     
     // Variáveis que recebem os diversos processamentos ao longo do script e que vão ser inseridas nas divs
     htmlOutput = '';
@@ -207,13 +483,18 @@ function processarParagrafos(paragraphs) {
     } 
     
     else if (paragraph.startsWith('(precode)')) {
-        const precodeContent = paragraph.replace('(precode)', '');
+        const precodeContent = paragraph
+            .slice('(precode)'.length)
+            .replace(/^\r?\n/, '')
+            .replace(/\r?\n$/, '');
         htmlOutput += `<pre><code>${converteInlineTags(precodeContent)}</code></pre>\n\n`;
     }
 
     else if (paragraph.startsWith('(codeblock)')) {
-        
-        const codeblockContent = paragraph.replace('(codeblock)', '').trim();
+        const codeblockContent = paragraph
+            .slice('(codeblock)'.length)
+            .replace(/^\r?\n/, '')
+            .replace(/\r?\n$/, '');
         
         htmlOutput += `<div style="background: #ffffff; border: solid gray; border-width: 0.01em 0.01em 0.01em 0.8em; padding: 0.02em 0.6em; overflow: auto; width: auto;">\n\n`;
             
@@ -344,51 +625,58 @@ function processarParagrafos(paragraphs) {
                     '\n</ol>\n\n';
             }
 
-        } else if (paragraph.startsWith('(img |')) {
-            // Processa figure e insere imagem de marcação
-            const imgContent = paragraph.replace('(img |', '').replace(/\)$/, '').trim();
-            const autoFigureNumber = photoNumber++;
-
-            // Split by | but preserve parentheses in the content
-            const parts = imgContent.split('|').map(item => item.trim());
-            const imgUrl = parts[0];
-            const imgFigureCaption = parts[1];
-            let imgSource = parts[2];
-            const imgDescription = parts[3];
-            let imgBackgroundColor = parts[4];
-            let imgTextColor = parts[5];
-
-            if (imgBackgroundColor === "FUNDO") imgBackgroundColor = "yellow"; 
-            
-            if (imgTextColor === "TEXTO") imgTextColor = "black";
-
-
-            // Palavras proibidas em legenda e descrição de fotos
-            const imgFigureCaptionDestacado = destacarPalavras(imgFigureCaption);
-            const imgDescriptionDestacado = destacarPalavras(imgDescription);
-
-            // CÓDIGO PARA ADICIONAR URL DA FOTO VALENDO
-            htmlOutput += `<figure style="text-align: center;">\n\n`;
-            
-            let imgSourceUrl;
-            
-            if (imgUrl === 'URL'){
-                htmlOutput += `  <img src="https://placehold.co/500x300/${imgBackgroundColor}/${imgTextColor}.png?text=${imgFigureCaptionDestacado}" alt="Descrição abaixo da imagem.">\n\n`;
-                htmlListaDeImagens += `<img src="https://placehold.co/500x300/${imgBackgroundColor}/${imgTextColor}.png?text=${imgFigureCaptionDestacado}">\n\n`;
-            } else {
-                htmlOutput += `  <img src="${imgUrl || ''}" alt="Descrição abaixo da imagem.">\n\n`;
-                htmlListaDeImagens += `<a href="#${contador}" onclick="copiaUrl('${imgUrl}')"><img id="${contador}" src="${imgUrl || ''}"></a>\n`;
-                // imgSourceUrl = imgUrl;
-
-                if (imgSource === "FONTE") imgSource = "";
+        } else if (paragraph.startsWith('(img')) {
+            const image = parseImageMarker(paragraph);
+            if (!image) {
+                htmlOutput += convertedText + '\n\n';
+                return;
             }
-            contador++;
 
-            htmlOutput += `  <p>Figura ${autoFigureNumber} - ${imgFigureCaptionDestacado || '\n'}</p>\n\n`;
-            
-            htmlOutput += `  <p><sub>Fonte: ${imgSource || imgUrl}</sub></p>\n\n`;
+            const autoFigureNumber = photoNumber++;
+            const imgUrl = (image.url || '').trim();
+            const imgFigureCaption = image.caption || 'Legenda da imagem';
+            const imgDescription = image.description || '';
+            const isPlaceholder = !imgUrl || imgUrl.toUpperCase() === 'URL';
+            const imgBackgroundColor = (image.backgroundColor || 'yellow').replace(/^#/, '');
+            const imgTextColor = (image.textColor || 'black').replace(/^#/, '');
+            const placeholderWidth = encodeURIComponent(image.width || '500');
+            const placeholderHeight = encodeURIComponent(image.height || '300');
+            const placeholderUrl = `https://placehold.co/${placeholderWidth}x${placeholderHeight}/${encodeURIComponent(imgBackgroundColor)}/${encodeURIComponent(imgTextColor)}.png?text=${encodeURIComponent(imgFigureCaption)}`;
+            const renderedUrl = isPlaceholder ? placeholderUrl : imgUrl;
+            const imgAlt = image.alt || imgDescription || 'Descrição abaixo da imagem.';
+            const imgAttributes = [
+                ['alt', imgAlt],
+                ['title', image.title],
+                ['width', image.width],
+                ['height', image.height],
+                ['class', image.className],
+                ...Object.entries(image.attributes || {})
+            ]
+                .filter(([, value]) => value)
+                .map(([name, value]) => ` ${name}="${escapeHtml(value)}"`)
+                .join('');
+            const imgFigureCaptionDestacado = destacarPalavras(escapeHtml(imgFigureCaption));
+            const imgDescriptionDestacado = destacarPalavras(escapeHtml(imgDescription));
+            const imageListId = contador++;
 
-            htmlOutput += `  <p style="text-align: left;"><sub>Descrição da imagem: ${imgDescriptionDestacado || ''}</sub></p>\n\n`;
+            htmlOutput += `<figure style="text-align: center;">\n\n`;
+            htmlOutput += `  <img src="${escapeHtml(renderedUrl)}"${imgAttributes}>\n\n`;
+
+            if (isPlaceholder) {
+                htmlListaDeImagens += `<img src="${escapeHtml(renderedUrl)}"${imgAttributes}>\n\n`;
+            } else {
+                htmlListaDeImagens += `<a href="#${imageListId}" onclick="copiaUrl(this.querySelector('img').getAttribute('src'))"><img id="${imageListId}" src="${escapeHtml(imgUrl)}"${imgAttributes}></a>\n`;
+            }
+
+            htmlOutput += `  <p>Figura ${autoFigureNumber} - ${imgFigureCaptionDestacado}</p>\n\n`;
+
+            const imgSource = image.source || (isPlaceholder ? '' : imgUrl);
+            if (imgSource) {
+                htmlOutput += `  <p><sub>Fonte: ${escapeHtml(imgSource)}</sub></p>\n\n`;
+            }
+            if (imgDescription) {
+                htmlOutput += `  <p style="text-align: left;"><sub>Descrição da imagem: ${imgDescriptionDestacado}</sub></p>\n\n`;
+            }
 
             htmlOutput += `</figure>\n\n`;
 
@@ -434,24 +722,16 @@ function converteTitulos(text) {
     const textAjustado = limpaTexto(text);
     // console.log(textAjustado);
 
-    // Regex para detectar títulos
-    const titleRegex = /^(#{1,6})\s*(.+?)\s*#{1,6}$/;
+    // O marcador final é opcional para manter compatibilidade com títulos antigos
+    const titleRegex = /^(#{1,6})\s*(.+?)(?:\s+#{1,6})?$/;
 
     
     // Se o texto corresponder ao padrão de título, retorna a tag de título
     const match = textAjustado.match(titleRegex);
     if (match) {
         const level = match[1].length; // O número de hashtags define o nível do título
-        // console.log(level);
-        const tituloPalavrasProibidas = destacarPalavras(match[2]);
-        // console.log(tituloPalavrasProibidas);
-
-        if (htmlOutput === '') {
-            return `<h${level}>${tituloPalavrasProibidas.trim()}</h${level}>`;
-        } else {
-            return `<h${level}>${tituloPalavrasProibidas.trim()}</h${level}>`;
-            // return `<p><br></p>\n\n<h${level}>${tituloPalavrasProibidas.trim()}</h${level}>`;
-        }
+        const tituloFormatado = converteInlineTags(match[2]);
+        return `<h${level}>${tituloFormatado.trim()}</h${level}>`;
     }
 
     // Se não for título, retorna o texto original
@@ -461,29 +741,29 @@ function converteTitulos(text) {
 
 // Define o texto das teclas de atalhos e botões simultaneamente
 const atalhos = {
-    h1: {marcador: " # ", tecla: "1"},
-    h2: {marcador: " ## ", tecla: "2"},
-    h3: {marcador: " ### ", tecla: "3"},
-    h4: {marcador: " #### ", tecla: "4"},
-    h5: {marcador: " ##### ", tecla: "5"},
-    h6: {marcador: " ###### ", tecla: "6"},
-    ul2: {marcador: "(ul)", tecla: "a"},
+    h1: {marcador: "# ", tecla: "1"},
+    h2: {marcador: "## ", tecla: "2"},
+    h3: {marcador: "### ", tecla: "3"},
+    h4: {marcador: "#### ", tecla: "4"},
+    h5: {marcador: "##### ", tecla: "5"},
+    h6: {marcador: "###### ", tecla: "6"},
+    // ul2: {marcador: "(ul) ", tecla: "a"},
     table: {marcador: "\n(p)(table)\n\n(table)(p)\n", tecla: "b", antes: "\n(p)(table)\n", depois: "\n(table)(p)\n"},
-    code: {marcador: "(code)", tecla: "c"},
-    precode: {marcador: "(precode)", tecla: "ç"},
-    ul: {marcador: "(ul)", tecla: "d"},
-    ol: {marcador: "(ol)", tecla: "f"},
+    code: {marcador: "(code) ", tecla: "c"},
+    precode: {marcador: "(precode) ", tecla: "ç", prefixOnly: true},
+    ul: {marcador: "(ul) ", tecla: "d"},
+    ol: {marcador: "(ol) ", tecla: "f"},
     th: {marcador: "(th)", tecla: "h"},
-    img: {marcador: "\n(img | URL | LEGENDA | FONTE | DESCRIÇÃO | FUNDO | TEXTO)(p)\n", tecla: "i"},
+    img: {marcador: "(img)", tecla: "i"},
     thcentralizado: {marcador: "(th):", tecla: "j"},
-    blockquote: {marcador: "\n(p)(block)(p)\n\n(p)(/block)(p)\n", tecla: "k", antes: "\n(p)(block)(p)\n\n", depois: "\n\n(p)(/block)(p)\n" },
-    hr: {marcador: "(linha)", tecla: "l"},
-    codeblock: {marcador: "(codeblock)", tecla: "n"},
-    box: {marcador: "\n(p)(box)(p)\n\n(p)(/box)(p)\n\n", tecla: "o", antes: "\n(p)(box)(p)\n\n", depois: "\n\n(p)(/box)(p)\n" },
-    pre: {marcador: "(pre)", tecla: "p"},
+    blockquote: {marcador: "(block) ", tecla: "k", prefixOnly: true},
+    hr: {marcador: "(linha) ", tecla: "l"},
+    codeblock: {marcador: "(codeblock) ", tecla: "n"},
+    box: {marcador: "(box) ", tecla: "o", prefixOnly: true},
+    pre: {marcador: "(pre) ", tecla: "p"},
     br: {marcador: "(br)", tecla: "q"},
     ref: {marcador: "(ref [ ])", tecla: "r", antes: "(ref [", depois: "])"},
-    p: {marcador: "(p)", tecla: "s"},
+    p: {marcador: "(p) ", tecla: "s"},
     sub: {marcador: "(sub)", tecla: "u"},
     strong: {marcador: "(st)", tecla: "x"},
     sup: {marcador: "(sup)", tecla: "y"},
@@ -566,6 +846,13 @@ function insertShortcutAtSelection(shortcut) {
     const start = textInput.selectionStart;
     const end = textInput.selectionEnd;
 
+    if (start !== end && shortcut.prefixOnly) {
+        const selectedText = textInput.value.slice(start, end);
+        replaceTextRange(`${shortcut.marcador}${selectedText}`, start, end);
+        textInput.focus();
+        return;
+    }
+
     if (start !== end && shortcut.antes && shortcut.depois) {
         const selectedText = textInput.value.slice(start, end);
         replaceTextRange(`${shortcut.antes}${selectedText}${shortcut.depois}`, start, end);
@@ -614,7 +901,7 @@ textInput.addEventListener('keydown', function(event) {
 
     if (event.altKey && event.key.toLowerCase() === atalhos["precode"]["tecla"]) {
         event.preventDefault(); // Evita o comportamento padrão
-        insertTextAtCursor(atalhos["precode"]["marcador"] + '\n'); // Insere o texto "(precode)"
+        insertShortcutAtSelection(atalhos["precode"]);
     }
     
     if (event.altKey && event.key.toLowerCase() === atalhos["code"]["tecla"]) {
@@ -728,40 +1015,12 @@ textInput.addEventListener('keydown', function(event) {
 
     if (event.altKey && event.key === atalhos["box"]["tecla"]) {
         event.preventDefault(); // Evita o comportamento padrão
-        
-        // Pega a posição de início e fim da seleção de texto
-        let start = textInput.selectionStart;
-        let end = textInput.selectionEnd;
-        
-        // O texto selecionado
-        let selectedText = textInput.value.substring(start, end);
-        
-        // Adiciona os marcadores (box) antes e depois da seleção
-        let before = atalhos["box"]["antes"];
-        let after = atalhos["box"]["depois"];
-        let newText = before + selectedText + after;
-        
-        // Atualiza o conteúdo do textInput com os marcadores
-        replaceTextRange(newText, start, end);
+        insertShortcutAtSelection(atalhos["box"]);
     } 
 
     if (event.altKey && event.key === atalhos["blockquote"]["tecla"]) {
         event.preventDefault(); // Evita o comportamento padrão
-        
-        // Pega a posição de início e fim da seleção de texto
-        let start = textInput.selectionStart;
-        let end = textInput.selectionEnd;
-        
-        // O texto selecionado
-        let selectedText = textInput.value.substring(start, end);
-        
-        // Adiciona os marcadores (block) antes e depois da seleção
-        let before = atalhos["blockquote"]["antes"];
-        let after = atalhos["blockquote"]["depois"];
-        let newText = before + selectedText + after;
-        
-        // Atualiza o conteúdo do textInput com os marcadores
-        replaceTextRange(newText, start, end);
+        insertShortcutAtSelection(atalhos["blockquote"]);
     } 
 
     if (event.altKey && event.ctrlKey && event.key === atalhos["ul"]["tecla"]) {
