@@ -32,13 +32,12 @@ Os marcadores são escritos no próprio texto. Use `(p)` para separar parágrafo
 
 | Marcador | Função | HTML gerado | Atalho |
 | --- | --- | --- | --- |
-| `(p)` | Separa parágrafos. | `<p>` | Alt + S |
+| `(p)` | Separa parágrafos. Também aceita `(p; (alinhar) centralizar)` ou `(p; (alinhar) direita)` para alinhar o parágrafo. | `<p>` ou `<p style="text-align: center;">` / `<p style="text-align: right;">` | Alt + S |
 | `# Título` até `###### Título` | Cria títulos de nível 1 a 6; o título termina na próxima tag estrutural, como `(p)`. Quebras de linha e espaços repetidos dentro dele são normalizados. O marcador final `#` continua aceito por compatibilidade. | `<h1>` a `<h6>` | Alt + 1 a Alt + 6 |
 | `(st)texto(st)` | Aplica negrito. | `<strong>` | Alt + X |
 | `(em)texto(em)` | Aplica itálico. | `<em>` | Alt + Z |
 | `(sub)texto(sub)` | Formata texto subscrito. | `<sub>` | Alt + U |
 | `(sup)texto(sup)` | Formata texto sobrescrito. | `<sup>` | Alt + Y |
-| `(pcent)texto` | Centraliza um parágrafo. | `<p style="text-align: center">` | — |
 | `(br)` | Insere uma quebra de linha. | `<br>` | Alt + Q |
 | `(linha)` | Insere uma linha horizontal. | `<hr>` | Alt + L |
 

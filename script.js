@@ -94,7 +94,7 @@ function limpaTexto(texto){
 }
 
 const LIST_MARKER_PATTERN = /\((ul|ol)[ \t]*(\d+)?(?:;[ \t]*([^)]*))?\)/;
-const STRUCTURAL_TAG_PATTERN = /\((?:precode|codeblock|pre|table|box|\/box|block|\/block|ul[ \t]*\d*(?:;[^)]*)?|ol[ \t]*\d*(?:;[^)]*)?|linha|pcent)\)|\(img(?=\s*\||[;)])/;
+const STRUCTURAL_TAG_PATTERN = /\((?:precode|codeblock|pre|table|box|\/box|block|\/block|ul[ \t]*\d*(?:;[^)]*)?|ol[ \t]*\d*(?:;[^)]*)?|linha)\)|\(img(?=\s*\||[;)])/;
 
 function parseListMarker(marker) {
     const match = marker.match(LIST_MARKER_PATTERN);
@@ -470,6 +470,13 @@ function addPrecodeBoundaries(text) {
     return output + text.slice(contentStart);
 }
 
+function addParagraphAlignmentBoundaries(text) {
+    return text.replace(
+        /\(p;[ \t]*\(alinhar\)[ \t]*(centralizar|direita)[ \t]*\)/gi,
+        marker => `(p)${marker}`
+    );
+}
+
 // ::: 1 - RECEBE O TEXTO, REMOVE ESPAÇOS E QUEBRAS EXCESSIVAS E PROCESSA PARÁGRAFOS :::
 const AUTO_GENERATE_DELAY = 1000;
 let autoGenerateTimeout;
@@ -480,7 +487,11 @@ function generateText() {
     
     // let textInput = document.getElementById('textInput').value;
     const textInputValue = addAutoClosingTableBoundaries(
-        addPrecodeBoundaries(addAutoClosingBlockBoundaries(textInput.value))
+        addPrecodeBoundaries(
+            addAutoClosingBlockBoundaries(
+                addParagraphAlignmentBoundaries(textInput.value)
+            )
+        )
     );
     
     // Reset references array at the start of each generation
@@ -849,15 +860,17 @@ function processarParagrafos(paragraphs) {
 
             htmlOutput += `</figure>\n\n`;
 
-        } else if (paragraph.startsWith('(pcent)')){
-            const paragraphCentralized = paragraph.replace('(pcent)', '').trim();
-
-            htmlOutput += `<p style="text-align: center">${converteInlineTags(paragraphCentralized)}</p>\n\n`;
-        
         } else {
+            const alignmentMatch = paragraph.match(/^\(p;[ \t]*\(alinhar\)[ \t]*(centralizar|direita)[ \t]*\)/i);
 
-            // Adiciona o texto convertido no HTML
-            htmlOutput += convertedText + '\n\n';
+            if (alignmentMatch) {
+                const alignment = alignmentMatch[1].toLowerCase() === 'centralizar' ? 'center' : 'right';
+                const paragraphContent = paragraph.slice(alignmentMatch[0].length).trim();
+                htmlOutput += `<p style="text-align: ${alignment};">${converteInlineTags(paragraphContent)}</p>\n\n`;
+            } else {
+                // Adiciona o texto convertido no HTML
+                htmlOutput += convertedText + '\n\n';
+            }
         }
     }
 });
