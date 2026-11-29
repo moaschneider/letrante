@@ -123,7 +123,18 @@ function limpaTexto(texto){
     .trim();                    // Remove espaços no início e no final
 }
 
-const STRUCTURAL_TAG_PATTERN = /\((?:precode|codeblock|pre|table|box|\/box|block|\/block|ul|ol|linha|pcent)\)|\(img(?=\s*\||[;)])/;
+const LIST_MARKER_PATTERN = /\((ul|ol)[ \t]*(\d+)?\)/;
+const STRUCTURAL_TAG_PATTERN = /\((?:precode|codeblock|pre|table|box|\/box|block|\/block|ul[ \t]*\d*|ol[ \t]*\d*|linha|pcent)\)|\(img(?=\s*\||[;)])/;
+
+function parseListMarker(marker) {
+    const match = marker.match(LIST_MARKER_PATTERN);
+    if (!match) return null;
+
+    return {
+        type: match[1],
+        level: Math.max(1, Number(match[2] || 1))
+    };
+}
 
 function findTagEnd(text, startIndex) {
     let depth = 0;
@@ -163,13 +174,13 @@ function splitParagraphAtImageMarkers(text) {
     return paragraphs;
 }
 
-function findListBoundary(text, startIndex, listMarker) {
+function findListBoundary(text, startIndex) {
     const structuralTagPattern = new RegExp(STRUCTURAL_TAG_PATTERN.source, 'g');
     structuralTagPattern.lastIndex = startIndex;
     let match;
 
     while ((match = structuralTagPattern.exec(text)) !== null) {
-        if (match[0] !== listMarker) return match.index;
+        if (!parseListMarker(match[0])) return match.index;
     }
 
     return text.length;
@@ -178,14 +189,14 @@ function findListBoundary(text, startIndex, listMarker) {
 function splitParagraphAtListTags(text) {
     if (/^\(img(?=\s*\||[;)])/.test(text)) return [text];
 
-    const listMarkerPattern = /\((ul|ol)\)/g;
+    const listMarkerPattern = new RegExp(LIST_MARKER_PATTERN.source, 'g');
     const paragraphs = [];
     let contentStart = 0;
     let match;
 
     while ((match = listMarkerPattern.exec(text)) !== null) {
-        const listMarker = `(${match[1]})`;
-        const listEnd = findListBoundary(text, match.index + listMarker.length, listMarker);
+        const listMarker = match[0];
+        const listEnd = findListBoundary(text, match.index + listMarker.length);
 
         paragraphs.push(text.slice(contentStart, match.index));
         paragraphs.push(text.slice(match.index, listEnd));
@@ -492,6 +503,94 @@ textInput.addEventListener('input', () => {
     }, AUTO_GENERATE_DELAY);
 });
 
+function parseNestedListItems(paragraph) {
+    const listMarkerPattern = new RegExp(LIST_MARKER_PATTERN.source, 'g');
+    const matches = [];
+    let match;
+
+    while ((match = listMarkerPattern.exec(paragraph)) !== null) {
+        matches.push({ marker: match[0], index: match.index });
+    }
+
+    const rootItems = [];
+    const parentStack = [];
+
+    matches.forEach((listMatch, index) => {
+        const marker = parseListMarker(listMatch.marker);
+        const contentStart = listMatch.index + listMatch.marker.length;
+        const contentEnd = index + 1 < matches.length ? matches[index + 1].index : paragraph.length;
+        const item = {
+            type: marker.type,
+            content: paragraph.slice(contentStart, contentEnd).trim(),
+            children: []
+        };
+        const level = Math.min(marker.level, parentStack.length + 1);
+
+        if (level === 1) {
+            rootItems.push(item);
+        } else {
+            parentStack[level - 2].children.push(item);
+        }
+
+        parentStack.length = level;
+        parentStack[level - 1] = item;
+    });
+
+    return rootItems;
+}
+
+function capitalizeListItemText(text) {
+    return text.replace(/^\s*([a-záéíóúàèìòùâêîôûãõçñäëïöü])/i, (match, firstLetter) => firstLetter.toUpperCase());
+}
+
+function renderNestedLists(items, indentation = 0) {
+    let html = '';
+    let index = 0;
+
+    while (index < items.length) {
+        const listType = items[index].type;
+        let groupEnd = index + 1;
+        while (groupEnd < items.length && items[groupEnd].type === listType) groupEnd++;
+
+        const group = items.slice(index, groupEnd);
+        let listStyle = '';
+        let firstItemContent = group[0].content;
+
+        if (listType === 'ol') {
+            const styleMatch = firstItemContent.match(/^\((x|X|i|I|0)\)\s*/);
+            if (styleMatch) {
+                const listStyles = {
+                    x: 'lower-alpha',
+                    X: 'upper-alpha',
+                    i: 'lower-roman',
+                    I: 'upper-roman',
+                    0: 'decimal-leading-zero'
+                };
+                listStyle = listStyles[styleMatch[1]];
+                firstItemContent = firstItemContent.slice(styleMatch[0].length);
+            }
+        }
+
+        const indent = ' '.repeat(indentation);
+        const itemIndent = `${indent}  `;
+        const styleAttribute = listStyle ? ` style="list-style-type: ${listStyle};"` : '';
+        html += `${indent}<${listType}${styleAttribute}>\n`;
+
+        group.forEach((item, itemIndex) => {
+            const content = itemIndex === 0 ? firstItemContent : item.content;
+            const nestedLists = item.children.length
+                ? `\n${renderNestedLists(item.children, indentation + 4)}${itemIndent}`
+                : '';
+            html += `${itemIndent}<li>${converteInlineTags(capitalizeListItemText(content))}${nestedLists}</li>\n`;
+        });
+
+        html += `${indent}</${listType}>\n`;
+        index = groupEnd;
+    }
+
+    return html;
+}
+
 // function removeEspacamentoDuplicado(html) {
 //     // Regex que encontra uma ou mais repetições consecutivas de <p><br></p>
 //     const regex = /(<p><br><\/p>\s*)+/g;
@@ -598,67 +697,8 @@ function processarParagrafos(paragraphs) {
             htmlOutput += `<hr>\n\n`;
 
 
-        } else if (paragraph.startsWith('(ul)')) {
-
-            const listItems = paragraph.split('(ul)').map(item => item.trim()).filter(item => item.length > 0);
-            
-            // #### TESTE (24/10)
-            // Aqui entra replace para tornar a primeira letra em maiúscula
-            const listItemsPrimeiraMaiuscula = listItems.map(item => 
-                item.replace(/^\s*([a-záéíóúàèìòùâêîôûãõçñäëïöü])/i, (match, p1) => p1.toUpperCase())
-            );
-            // #### TESTE
-            
-            
-            
-            htmlOutput += '<ul>\n' + listItemsPrimeiraMaiuscula.map(item => `  <li>${converteInlineTags(item)}</li>`).join('\n') + '\n</ul>\n\n';
-
-        } else if (paragraph.startsWith('(ol)')) {
-            // Split by (ol) and keep non-empty items
-            const listItems = paragraph.split('(ol)').map(item => item.trim()).filter(item => item.length > 0);
-
-            // First, check if there's a style marker in the first item
-            let listStyle = '';
-            let modifiedItems = [...listItems]; // Create a copy of the items array
-
-            // Check if first item starts with a style marker
-            if (modifiedItems.length > 0) {
-                const firstItem = modifiedItems[0];
-                
-                // Check for style markers at the beginning of the first item
-                if (firstItem.startsWith('(x)')) {
-                    modifiedItems[0] = firstItem.replace(/^\(x\)\s*/, '').trim();
-                    listStyle = 'lower-alpha';
-                } else if (firstItem.startsWith('(X)')) {
-                    modifiedItems[0] = firstItem.replace(/^\(X\)\s*/, '').trim();
-                    listStyle = 'upper-alpha';
-                } else if (firstItem.startsWith('(i)')) {
-                    modifiedItems[0] = firstItem.replace(/^\(i\)\s*/, '').trim();
-                    listStyle = 'lower-roman';
-                } else if (firstItem.startsWith('(I)')) {
-                    modifiedItems[0] = firstItem.replace(/^\(I\)\s*/, '').trim();
-                    listStyle = 'upper-roman';
-                } else if (firstItem.startsWith('(0)')) {
-                    modifiedItems[0] = firstItem.replace(/^\(0\)\s*/, '').trim();
-                    listStyle = 'decimal-leading-zero';
-                }
-            }
-
-            // Capitalizes the first letter of each item
-            const listItemsPrimeiraMaiuscula = modifiedItems.map(item => 
-                item.replace(/^\s*([a-záéíóúàèìòùâêîôûãõçñäëïöü])/i, (match, p1) => p1.toUpperCase())
-            );
-
-            // Render the list with the appropriate style
-            if (listStyle) {
-                htmlOutput += `<ol style="list-style-type: ${listStyle};">\n` + 
-                    listItemsPrimeiraMaiuscula.map(item => `  <li>${converteInlineTags(item)}</li>`).join('\n') + 
-                    '\n</ol>\n\n';
-            } else {
-                htmlOutput += '<ol>\n' + 
-                    listItemsPrimeiraMaiuscula.map(item => `  <li>${converteInlineTags(item)}</li>`).join('\n') + 
-                    '\n</ol>\n\n';
-            }
+        } else if (/^\((?:ul|ol)[ \t]*\d*\)/.test(paragraph)) {
+            htmlOutput += renderNestedLists(parseNestedListItems(paragraph)) + '\n';
 
         } else if (paragraph.startsWith('(img')) {
             const image = parseImageMarker(paragraph);

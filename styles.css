@@ -297,7 +297,17 @@ footer {
 }
 
 #htmlResultado ul,
-#htmlResultado ol,
+#htmlResultado ol {
+    padding-inline-start: 1.5rem;
+    list-style-position: inside;
+    text-indent: 0;
+}
+
+#htmlResultado li > ul,
+#htmlResultado li > ol {
+    margin-block: 0.35rem;
+}
+
 #referencias ul,
 #referencias ol {
     text-indent: 1.5rem;

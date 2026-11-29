@@ -46,8 +46,8 @@ Os marcadores são escritos no próprio texto. Use `(p)` para separar parágrafo
 
 | Marcador | Função | HTML gerado | Atalho |
 | --- | --- | --- | --- |
-| `(ul)item` | Cria um item de lista não ordenada; repita `(ul)` para cada item. A lista é separada de outros blocos sem exigir `(p)`. | `<ul><li>` | Alt + D |
-| `(ol)item` | Cria um item de lista ordenada; repita `(ol)` para cada item. A lista é separada de outros blocos sem exigir `(p)`. | `<ol><li>` | Alt + F |
+| `(ul)item`, `(ul2)item` ou `(ul 2)item` | Cria itens não ordenados; indique o nível a partir do segundo. Saltos de nível são limitados ao próximo nível disponível. | `<ul><li>` aninhado | Alt + D |
+| `(ol)item`, `(ol2)item` ou `(ol 2)item` | Cria itens ordenados; indique o nível a partir do segundo. Saltos de nível são limitados ao próximo nível disponível. | `<ol><li>` aninhado | Alt + F |
 | `(x)`, `(X)`, `(i)`, `(I)` ou `(0)` após o primeiro `(ol)` | Define a numeração como letras minúsculas/maiúsculas, algarismos romanos minúsculos/maiúsculos ou números com zero à esquerda. | `<ol style="list-style-type: ...">` | — |
 
 ### Tabelas e imagens
