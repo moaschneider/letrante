@@ -48,7 +48,9 @@ Os marcadores são escritos no próprio texto. Use `(p)` para separar parágrafo
 | --- | --- | --- | --- |
 | `(ul)item`, `(ul2)item` ou `(ul 2)item` | Cria itens não ordenados; indique o nível a partir do segundo. Saltos de nível são limitados ao próximo nível disponível. | `<ul><li>` aninhado | Alt + D |
 | `(ol)item`, `(ol2)item` ou `(ol 2)item` | Cria itens ordenados; indique o nível a partir do segundo. Saltos de nível são limitados ao próximo nível disponível. | `<ol><li>` aninhado | Alt + F |
-| `(x)`, `(X)`, `(i)`, `(I)` ou `(0)` após o primeiro `(ol)` | Define a numeração como letras minúsculas/maiúsculas, algarismos romanos minúsculos/maiúsculos ou números com zero à esquerda. | `<ol style="list-style-type: ...">` | — |
+| `(ol; i)`, `(ol; romanos)` ou `(ol; ROMANOS)` | Define algarismos romanos minúsculos ou maiúsculos. `(ol; a)` e `(ol; A)` definem letras minúsculas ou maiúsculas; `(ol; decimal)`, `(ol; 0)` e `(ol; zero)` definem decimal com zero à esquerda. | `<ol style="list-style-type: ...">` | — |
+| `(ol; ROMANOS III)`, `(ol; i v)`, `(ol; A C)`, `(ol; alfabético f)`, `(ol; decimal 3)` ou `(ol; 05)` | Define o estilo e o início da numeração: III inicia em 3, v em 5, C em 3, f em 6 e 05 em 5. | `<ol style="list-style-type: ..." start="...">` | — |
+| `(x)`, `(X)`, `(i)`, `(I)` ou `(0)` após o primeiro `(ol)` | Marcadores antigos de estilo continuam aceitos. | `<ol style="list-style-type: ...">` | — |
 
 ### Tabelas e imagens
 

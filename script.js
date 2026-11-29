@@ -123,8 +123,8 @@ function limpaTexto(texto){
     .trim();                    // Remove espaços no início e no final
 }
 
-const LIST_MARKER_PATTERN = /\((ul|ol)[ \t]*(\d+)?\)/;
-const STRUCTURAL_TAG_PATTERN = /\((?:precode|codeblock|pre|table|box|\/box|block|\/block|ul[ \t]*\d*|ol[ \t]*\d*|linha|pcent)\)|\(img(?=\s*\||[;)])/;
+const LIST_MARKER_PATTERN = /\((ul|ol)[ \t]*(\d+)?(?:;[ \t]*([^)]*))?\)/;
+const STRUCTURAL_TAG_PATTERN = /\((?:precode|codeblock|pre|table|box|\/box|block|\/block|ul[ \t]*\d*(?:;[^)]*)?|ol[ \t]*\d*(?:;[^)]*)?|linha|pcent)\)|\(img(?=\s*\||[;)])/;
 
 function parseListMarker(marker) {
     const match = marker.match(LIST_MARKER_PATTERN);
@@ -132,7 +132,8 @@ function parseListMarker(marker) {
 
     return {
         type: match[1],
-        level: Math.max(1, Number(match[2] || 1))
+        level: Math.max(1, Number(match[2] || 1)),
+        options: (match[3] || '').trim()
     };
 }
 
@@ -186,6 +187,19 @@ function findListBoundary(text, startIndex) {
     return text.length;
 }
 
+function findContainingTableEnd(text, startIndex) {
+    const tableMarkerPattern = /\(table\)/g;
+    let isInsideTable = false;
+    let match;
+
+    while ((match = tableMarkerPattern.exec(text)) !== null && match.index < startIndex) {
+        isInsideTable = !isInsideTable;
+    }
+
+    if (!isInsideTable) return -1;
+    return match ? match.index + '(table)'.length : text.length;
+}
+
 function splitParagraphAtListTags(text) {
     if (/^\(img(?=\s*\||[;)])/.test(text)) return [text];
 
@@ -195,6 +209,12 @@ function splitParagraphAtListTags(text) {
     let match;
 
     while ((match = listMarkerPattern.exec(text)) !== null) {
+        const tableEnd = findContainingTableEnd(text, match.index);
+        if (tableEnd >= 0) {
+            listMarkerPattern.lastIndex = tableEnd;
+            continue;
+        }
+
         const listMarker = match[0];
         const listEnd = findListBoundary(text, match.index + listMarker.length);
 
@@ -503,6 +523,66 @@ textInput.addEventListener('input', () => {
     }, AUTO_GENERATE_DELAY);
 });
 
+function romanNumeralToNumber(numeral) {
+    const normalizedNumeral = numeral.toUpperCase();
+    const validRomanNumeral = /^(?=.+)M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$/;
+    if (!validRomanNumeral.test(normalizedNumeral)) return null;
+
+    const values = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
+    let total = 0;
+
+    for (let index = 0; index < normalizedNumeral.length; index++) {
+        const currentValue = values[normalizedNumeral[index]];
+        const nextValue = values[normalizedNumeral[index + 1]] || 0;
+        total += currentValue < nextValue ? -currentValue : currentValue;
+    }
+
+    return total;
+}
+
+function parseOrderedListOptions(options) {
+    if (!options) return null;
+
+    const [styleToken, startToken] = options.split(/\s+/);
+    if (/^0\d+$/.test(styleToken) && !startToken) {
+        const start = Number(styleToken);
+        return Number.isSafeInteger(start)
+            ? { listStyle: 'decimal-leading-zero', start }
+            : null;
+    }
+
+    const normalizedStyle = styleToken
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+    const isUppercase = styleToken === styleToken.toUpperCase() && styleToken !== styleToken.toLowerCase();
+    let listStyle;
+
+    if (['i', 'roman', 'romano', 'romanos'].includes(normalizedStyle)) {
+        listStyle = isUppercase ? 'upper-roman' : 'lower-roman';
+    } else if (['a', 'alpha', 'alfabetico', 'alfabetica'].includes(normalizedStyle)) {
+        listStyle = isUppercase ? 'upper-alpha' : 'lower-alpha';
+    } else if (['decimal', '0', 'zero'].includes(normalizedStyle)) {
+        listStyle = 'decimal-leading-zero';
+    } else {
+        return null;
+    }
+
+    let start = null;
+    if (startToken) {
+        if (listStyle.endsWith('roman')) {
+            start = romanNumeralToNumber(startToken);
+        } else if (listStyle.endsWith('alpha') && /^[a-z]$/i.test(startToken)) {
+            start = startToken.toUpperCase().charCodeAt(0) - 64;
+        } else if (listStyle === 'decimal-leading-zero' && /^\d+$/.test(startToken)) {
+            const numericStart = Number(startToken);
+            if (Number.isSafeInteger(numericStart)) start = numericStart;
+        }
+    }
+
+    return { listStyle, start };
+}
+
 function parseNestedListItems(paragraph) {
     const listMarkerPattern = new RegExp(LIST_MARKER_PATTERN.source, 'g');
     const matches = [];
@@ -521,6 +601,7 @@ function parseNestedListItems(paragraph) {
         const contentEnd = index + 1 < matches.length ? matches[index + 1].index : paragraph.length;
         const item = {
             type: marker.type,
+            options: marker.options,
             content: paragraph.slice(contentStart, contentEnd).trim(),
             children: []
         };
@@ -553,10 +634,14 @@ function renderNestedLists(items, indentation = 0) {
         while (groupEnd < items.length && items[groupEnd].type === listType) groupEnd++;
 
         const group = items.slice(index, groupEnd);
-        let listStyle = '';
+        const optionsItem = group.find(item => item.options);
+        const listOptions = listType === 'ol' && optionsItem
+            ? parseOrderedListOptions(optionsItem.options)
+            : null;
+        let listStyle = listOptions ? listOptions.listStyle : '';
         let firstItemContent = group[0].content;
 
-        if (listType === 'ol') {
+        if (listType === 'ol' && !listOptions) {
             const styleMatch = firstItemContent.match(/^\((x|X|i|I|0)\)\s*/);
             if (styleMatch) {
                 const listStyles = {
@@ -574,7 +659,10 @@ function renderNestedLists(items, indentation = 0) {
         const indent = ' '.repeat(indentation);
         const itemIndent = `${indent}  `;
         const styleAttribute = listStyle ? ` style="list-style-type: ${listStyle};"` : '';
-        html += `${indent}<${listType}${styleAttribute}>\n`;
+        const startAttribute = listOptions && listOptions.start !== null
+            ? ` start="${listOptions.start}"`
+            : '';
+        html += `${indent}<${listType}${styleAttribute}${startAttribute}>\n`;
 
         group.forEach((item, itemIndex) => {
             const content = itemIndex === 0 ? firstItemContent : item.content;
@@ -697,7 +785,7 @@ function processarParagrafos(paragraphs) {
             htmlOutput += `<hr>\n\n`;
 
 
-        } else if (/^\((?:ul|ol)[ \t]*\d*\)/.test(paragraph)) {
+        } else if (/^\((?:ul|ol)[ \t]*\d*(?:;[^)]*)?\)/.test(paragraph)) {
             htmlOutput += renderNestedLists(parseNestedListItems(paragraph)) + '\n';
 
         } else if (paragraph.startsWith('(img')) {
@@ -1230,6 +1318,7 @@ function parseCell(cell) {
 function textToHtmlTable(text, columnSeparator = ";", rowSeparator = ";;") {
     // Substitui "\;" por valores temporários que não interferem na separação
     text = text.replace(/\\;/g, "__ESCAPED_SEMICOLON__");
+    text = text.replace(/\((ol[ \t]*\d*);([^)]*)\)/g, "($1__ESCAPED_LIST_OPTION_SEPARATOR__$2)");
 
     const rows = text.split(rowSeparator).map(row => row.trim());
     let html = "<table border='1' align='center'>\n";
@@ -1275,7 +1364,10 @@ function textToHtmlTable(text, columnSeparator = ";", rowSeparator = ";;") {
             if (cell && !cell.merged) {
                 let tag = cell.isHeader ? 'th' : 'td';
                 let style = cell.alignCenter ? ' style="text-align: center;"' : '';
-                html += `    <${tag}${style}${cell.rowspan > 1 ? ` rowspan="${cell.rowspan}"` : ""}${cell.colspan > 1 ? ` colspan="${cell.colspan}"` : ""}>${converteInlineTags(cell.content)}</${tag}>\n`;
+                const cellContent = cell.content.replace(/__ESCAPED_LIST_OPTION_SEPARATOR__/g, ';');
+                const hasListMarker = new RegExp(LIST_MARKER_PATTERN.source).test(cellContent);
+                const renderedCellContent = hasListMarker ? cellContent : converteInlineTags(cellContent);
+                html += `    <${tag}${style}${cell.rowspan > 1 ? ` rowspan="${cell.rowspan}"` : ""}${cell.colspan > 1 ? ` colspan="${cell.colspan}"` : ""}>${renderedCellContent}</${tag}>\n`;
             }
         });
         html += "  </tr>\n";
@@ -1285,70 +1377,18 @@ function textToHtmlTable(text, columnSeparator = ";", rowSeparator = ";;") {
     html += "<p><br></p>";
 
     // Reverte os valores temporários para ";"
-    html = html.replace(/__ESCAPED_SEMICOLON__/g, ";");
+    html = html
+        .replace(/__ESCAPED_SEMICOLON__/g, ";")
+        .replace(/__ESCAPED_LIST_OPTION_SEPARATOR__/g, ";");
     // console.log(html);
 
-    // Converte lista dentro de tabela
     html = html.replace(/<(td|th)>(.*?)<\/\1>/g, (match, tag, content) => {
-        // Captura o texto antes do primeiro (ul) ou (ol)
-        const beforeList = content.split(/\s*\(ul\)/)[0].split(/\s*\(ol\)/)[0];
-        // console.log(beforeList);
-        const itemsUl = content.split(/\s*\(ul\)/).slice(1); // Divide e ignora a parte antes do primeiro (ul)
-        const itemsOl = content.split(/\s*\(ol\)/).slice(1); // Divide e ignora a parte antes do primeiro (ol)
-        
-        let listHtml = content; // Default to the original content
-        
-        // Função para capitalizar a primeira letra
-        const capitalizarPrimeiraLetra = (text) => {
-            return text.replace(/^\s*([a-záéíóúàèìòùâêîôûãõçñäëïöü])/i, (match, p1) => p1.toUpperCase());
-        }
-        
-        if (itemsUl.length > 0 && itemsUl[0].trim() !== '') {
-            // Capitaliza a primeira letra de cada item da lista não ordenada
-            const listItems = itemsUl.map(item => {
-                const capitalizedItem = capitalizarPrimeiraLetra(item.trim());
-                return `\n        <li>${capitalizedItem}</li>`;
-            }).join('');
-            
-            listHtml = `${beforeList}\n      <ul>${listItems}\n      </ul>\n`;
-        } else if (itemsOl.length > 0 && itemsOl[0].trim() !== '') {
-            // Cria uma cópia para poder modificar o array
-            let modifiedItems = [...itemsOl];
-            let listStyle = '';
-            
-            // Verifica se o primeiro item tem um marcador de estilo
-            if (modifiedItems[0].startsWith('(x)')) {
-                modifiedItems[0] = modifiedItems[0].replace(/^\(x\)\s*/, '');
-                listStyle = 'lower-alpha';
-            } else if (modifiedItems[0].startsWith('(X)')) {
-                modifiedItems[0] = modifiedItems[0].replace(/^\(X\)\s*/, '');
-                listStyle = 'upper-alpha';
-            } else if (modifiedItems[0].startsWith('(i)')) {
-                modifiedItems[0] = modifiedItems[0].replace(/^\(i\)\s*/, '');
-                listStyle = 'lower-roman';
-            } else if (modifiedItems[0].startsWith('(I)')) {
-                modifiedItems[0] = modifiedItems[0].replace(/^\(I\)\s*/, '');
-                listStyle = 'upper-roman';
-            } else if (modifiedItems[0].startsWith('(0)')) {
-                modifiedItems[0] = modifiedItems[0].replace(/^\(0\)\s*/, '');
-                listStyle = 'decimal-leading-zero';
-            }
-            
-            // Capitaliza a primeira letra de cada item da lista ordenada
-            const listItems = modifiedItems.map(item => {
-                const capitalizedItem = capitalizarPrimeiraLetra(item.trim());
-                return `\n        <li>${capitalizedItem}</li>`;
-            }).join('');
-            
-            // Aplica o estilo apropriado
-            if (listStyle) {
-                listHtml = `${beforeList}\n      <ol style="list-style-type: ${listStyle};">${listItems}\n      </ol>\n`;
-            } else {
-                listHtml = `${beforeList}\n      <ol>${listItems}\n      </ol>\n`;
-            }
-        }
+        const listMarker = new RegExp(LIST_MARKER_PATTERN.source).exec(content);
+        if (!listMarker) return match;
 
-        return `<${tag}>${listHtml}</${tag}>`;
+        const beforeList = converteInlineTags(content.slice(0, listMarker.index));
+        const listItems = parseNestedListItems(content.slice(listMarker.index));
+        return `<${tag}>${beforeList}${renderNestedLists(listItems)}</${tag}>`;
     });
 
     return html;
