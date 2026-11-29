@@ -55,7 +55,7 @@ Os marcadores são escritos no próprio texto. Use `(p)` para separar parágrafo
 
 | Marcador | Função | HTML gerado | Atalho |
 | --- | --- | --- | --- |
-| `(table)` | Inicia uma tabela, que segue até a próxima tag estrutural. Tabelas antigas com `(table)` de fechamento continuam aceitas. Separe células com `;` e linhas com `;;`. | `<table><tr><td>` | Alt + B |
+| `(table)` | Inicia uma tabela, que segue até a próxima tag estrutural, inclusive um título (`#` a `######`). Tabelas antigas com `(table)` de fechamento continuam aceitas. Separe células com `;` e linhas com `;;`. | `<table><tr><td>` | Alt + B |
 | `(th)` | Define uma célula de cabeçalho. | `<th>` | Alt + H |
 | `(th):` | Define uma célula de cabeçalho centralizada. | `<th style="text-align: center">` | Alt + J |
 | `:` no início de uma célula | Centraliza o conteúdo da célula. | `<td style="text-align: center">` | — |
@@ -66,12 +66,12 @@ Os marcadores são escritos no próprio texto. Use `(p)` para separar parágrafo
 
 | Marcador | Função | HTML gerado | Atalho |
 | --- | --- | --- | --- |
-| `(block)` | Inicia uma citação longa; o conteúdo segue até a próxima tag estrutural, como `(p)`, `(ul)` ou `(table)`. `(/block)` continua aceito para citações antigas. | `<blockquote>` | Alt + K |
-| `(box)` | Inicia uma caixa de conteúdo destacada; o conteúdo segue até a próxima tag estrutural. `(/box)` continua aceito para caixas antigas. | `<div>` com estilos | Alt + O |
+| `(block)` | Inicia uma citação longa; o conteúdo segue até a próxima tag estrutural, inclusive um título (`#` a `######`). `(/block)` continua aceito para citações antigas. | `<blockquote>` | Alt + K |
+| `(box)` | Inicia uma caixa de conteúdo destacada; o conteúdo segue até a próxima tag estrutural, inclusive um título (`#` a `######`). `(/box)` continua aceito para caixas antigas. | `<div>` com estilos | Alt + O |
 | `(code)texto(code)` | Formata um trecho de código em linha. | `<code>` | Alt + C |
 | `(pre)` | Preserva espaços e formatação do texto que vem após o marcador. | `<div style="white-space: pre-wrap">` | Alt + P |
-| `(precode)` | Inicia um bloco de código; o conteúdo segue até a próxima tag estrutural, preservando quebras de linha e indentação. | `<pre><code>` | Alt + Ç |
-| `(codeblock)` | Inicia um bloco de código formatado; o conteúdo segue até a próxima tag estrutural, como `(p)`, `(ul)` ou `(table)`, sem precisar de tag de fechamento. Preserva a indentação e as quebras de linha internas. | `<div><pre>` | Alt + N |
+| `(precode)` | Inicia um bloco de código; o conteúdo segue até a próxima tag estrutural, inclusive um título (`#` a `######`), preservando quebras de linha e indentação. | `<pre><code>` | Alt + Ç |
+| `(codeblock)` | Inicia um bloco de código formatado; o conteúdo segue até a próxima tag estrutural, como `(p)`, `(ul)`, `(table)` ou um título (`#` a `######`), sem precisar de tag de fechamento. Preserva a indentação e as quebras de linha internas. | `<div><pre>` | Alt + N |
 | `(ref [texto da referência])` | Marca uma referência, reunida automaticamente na saída. | `<ul><li>` na lista de referências | Alt + R |
 
 ## Futuras melhorias

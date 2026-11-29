@@ -94,7 +94,7 @@ function limpaTexto(texto){
 }
 
 const LIST_MARKER_PATTERN = /\((ul|ol)[ \t]*(\d+)?(?:;[ \t]*([^)]*))?\)/;
-const STRUCTURAL_TAG_PATTERN = /\((?:precode|codeblock|pre|table|box|\/box|block|\/block|ul[ \t]*\d*(?:;[^)]*)?|ol[ \t]*\d*(?:;[^)]*)?|linha)\)|\(img(?=\s*\||[;)])/;
+const STRUCTURAL_TAG_PATTERN = /\((?:precode|codeblock|pre|table|box|\/box|block|\/block|ul[ \t]*\d*(?:;[^)]*)?|ol[ \t]*\d*(?:;[^)]*)?|linha)\)|\(img(?=\s*\||[;)])|(?:^|[ \t\r\n])#{1,6}(?=[ \t]+[^# \t\r\n])/;
 
 function parseListMarker(marker) {
     const match = marker.match(LIST_MARKER_PATTERN);
