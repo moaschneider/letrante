@@ -163,6 +163,40 @@ function splitParagraphAtImageMarkers(text) {
     return paragraphs;
 }
 
+function findListBoundary(text, startIndex, listMarker) {
+    const structuralTagPattern = new RegExp(STRUCTURAL_TAG_PATTERN.source, 'g');
+    structuralTagPattern.lastIndex = startIndex;
+    let match;
+
+    while ((match = structuralTagPattern.exec(text)) !== null) {
+        if (match[0] !== listMarker) return match.index;
+    }
+
+    return text.length;
+}
+
+function splitParagraphAtListTags(text) {
+    if (/^\(img(?=\s*\||[;)])/.test(text)) return [text];
+
+    const listMarkerPattern = /\((ul|ol)\)/g;
+    const paragraphs = [];
+    let contentStart = 0;
+    let match;
+
+    while ((match = listMarkerPattern.exec(text)) !== null) {
+        const listMarker = `(${match[1]})`;
+        const listEnd = findListBoundary(text, match.index + listMarker.length, listMarker);
+
+        paragraphs.push(text.slice(contentStart, match.index));
+        paragraphs.push(text.slice(match.index, listEnd));
+        contentStart = listEnd;
+        listMarkerPattern.lastIndex = listEnd;
+    }
+
+    paragraphs.push(text.slice(contentStart));
+    return paragraphs;
+}
+
 function parseImageMarker(marker) {
     const imageTag = marker.trim();
     const tagEnd = findTagEnd(imageTag, 0);
@@ -411,6 +445,7 @@ function generateText() {
         .split('(p)')
         .flatMap(splitParagraphAtCodeblocks)
         .flatMap(splitParagraphAtImageMarkers)
+        .flatMap(splitParagraphAtListTags)
         .flatMap(splitParagraphAtTitleLines)
         .flatMap(splitTitleAtStructuralTag)
         .map(paragraph => /^(?:\(codeblock\)|\(precode\))/.test(paragraph) ? paragraph : paragraph.trim())
