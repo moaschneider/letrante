@@ -1,33 +1,3 @@
-const pdfPanel = document.getElementById('pdfPanel');
-const openPdfPanelButton = document.getElementById('openPdfPanel');
-const textInput = document.getElementById('textInput');
-
-function openPdfPanel() {
-    if (pdfPanel.style.display === "none") {
-        pdfPanel.style.display = "block";
-        document.getElementById('textInput').style.resize = "both";
-    }
-    else {
-        pdfPanel.style.display = "none";
-        textInput.style.resize = "vertical";
-        textInput.style.width = "100%";
-    }
-}
-
-// Configuração do painel de PDF
-const fileInput = document.getElementById('fileInput');
-const pdfFrame = document.getElementById('iframe');
-const fileInputLabel = document.getElementById('fileInputLabel');
-
-fileInput.addEventListener('change', () => {
-    const file = fileInput.files[0];
-
-    if (!file) return;
-
-    pdfFrame.src = URL.createObjectURL(file);
-    fileInputLabel.textContent = file.name.toUpperCase();
-});
-
 // Variáveis que recebem os diversos processamentos e que vão ser inseridas nas divs
 let htmlOutput = '';
 let htmlResultado = '';
@@ -49,7 +19,14 @@ function converteInlineTags(text) {
     text = text.replace(/\(code\)(.*?)\(code\)/g, '<code>$1</code>'); // Code com (code)
     text = text.replace(/\(br\)/g, '<br>'); // Insere quebra de linha <br>
 
-    // Process references
+    text = addReferenceAtReferenceList(text);
+
+    text = destacarPalavras(text);
+
+    return text;
+}
+
+function addReferenceAtReferenceList(text) {
     if (text.includes('(ref [')) {
         const refMatches = text.match(/\(ref \[(.*?)\]\)/g);
         if (refMatches) {
@@ -61,15 +38,7 @@ function converteInlineTags(text) {
                 text = text.replace(match, refText);
             });
         }
-    }      
-
-
-    // DESABILITADA MAS FUNCIONANDO
-    // Solução para não quebrar frases dentro de células de tabela (colocar (pre) no início e no fim da frase)
-    // text = text.replace(/\(pre\)(.*?)\(pre\)/g, '<span style="white-space: nowrap;">$1</span>'); // Insere tag <pre>
-
-    text = destacarPalavras(text);
-
+    }
     return text;
 }
 
@@ -79,38 +48,34 @@ function converteHtmlToEntityNames(text) {
     .replace(/>/g, '&gt;')
 }
 
-// Destacar palavras e letras "proibidas"
-const palavrasProibidas = ['alunos', 'aluno', 'aluna', 'alunas', '\\?'];
+const palavrasProibidas = [];
 const unidadesMedida = ['ºC', 'kg', 'm2', 'mm', 'km', 'L', 'ml', 'm', 'g', 'cm', 'Ω', 'KΩ', 'MΩ', 'V', 'W', 'Hz'];
 
-
 function destacarPalavras(texto) {
-    palavrasProibidas.forEach(palavra => {
-        // Tratar o ponto de interrogação separadamente
-        if (palavra === '\\?') {
-            texto = texto.replace(/([\p{L}\w]+)\?/gu, '<span style="color: red;">$1?</span>');
-        } else {
-            // Regex com bordas de palavras para outras palavras proibidas
-            const regex = new RegExp(`\\b(${palavra})\\b`, 'gi');
-            texto = texto.replace(regex, '<span style="color: red;">$1</span>');
-        }
-    });
+    // palavrasProibidas.forEach(palavra => {
+    //     // Tratar o ponto de interrogação separadamente
+    //     if (palavra === '\\?') {
+    //         texto = texto.replace(/([\p{L}\w]+)\?/gu, '<span style="color: red;">$1?</span>');
+    //     } else {
+    //         // Regex com bordas de palavras para outras palavras proibidas
+    //         const regex = new RegExp(`\\b(${palavra})\\b`, 'gi');
+    //         texto = texto.replace(regex, '<span style="color: red;">$1</span>');
+    //     }
+    // });
     
-    // Remove as barras invertidas que escapam os pontos de interrogação
-    texto = texto.replace(/\\\?/g, '?');
+    // // Remove as barras invertidas que escapam os pontos de interrogação
+    // texto = texto.replace(/\\\?/g, '?');
     
     // Destacar números sem espaço antes das unidades de medida
     unidadesMedida.forEach(unidade => {
         const regex = new RegExp(`(\\d+)(${unidade})`, 'g'); // detecta números seguidos diretamente pela unidade
         texto = texto.replace(regex, '<span style="color: red; font-weight: bold;">$1$2</span>');
     });
-    
-
 
     // Destaca palavras possivelmente quebradas com hífen
     texto = texto.replace(/(\w+[-][\s]+\w+)/gi, '<span style="color: red; font-weight: bold;">$1</span>');
 
-    // Elimina hífen e une as duas partes de palavra quebrada por hifenização. Status: desabilitada, está funcionando, só tem que avaliar pra talvez colocar em um botão.
+    // Elimina hífen e une as duas partes de palavra quebrada por hifenização.
     texto = texto.replace(/(\w+)[-][\s+](\w+)/gi, '$1$2');
 
     return texto;    
@@ -123,17 +88,420 @@ function limpaTexto(texto){
     .trim();                    // Remove espaços no início e no final
 }
 
+const LIST_MARKER_PATTERN = /\((ul|ol)[ \t]*(\d+)?(?:;[ \t]*([^)]*))?\)/;
+const STRUCTURAL_TAG_PATTERN = /\((?:precode|codeblock|pre|table|box|\/box|block|\/block|ul[ \t]*\d*(?:;[^)]*)?|ol[ \t]*\d*(?:;[^)]*)?|linha)\)|\(img(?=\s*\||[;)])|(?:^|[ \t\r\n])#{1,6}(?=[ \t]+[^# \t\r\n])/;
+
+function parseListMarker(marker) {
+    const match = marker.match(LIST_MARKER_PATTERN);
+    if (!match) return null;
+
+    return {
+        type: match[1],
+        level: Math.max(1, Number(match[2] || 1)),
+        options: (match[3] || '').trim()
+    };
+}
+
+function findTagEnd(text, startIndex) {
+    let depth = 0;
+
+    for (let index = startIndex; index < text.length; index++) {
+        if (text[index] === '(') {
+            depth++;
+        } else if (text[index] === ')') {
+            depth--;
+            if (depth === 0) return index;
+        }
+    }
+
+    return -1;
+}
+
+function splitParagraphAtImageMarkers(text) {
+    const imageStartPattern = /\(img(?=\s*\||[;)])/g;
+    const paragraphs = [];
+    let contentStart = 0;
+    let match;
+
+    while ((match = imageStartPattern.exec(text)) !== null) {
+        const tagEnd = findTagEnd(text, match.index);
+        if (tagEnd < 0) {
+            imageStartPattern.lastIndex = match.index + match[0].length;
+            continue;
+        }
+
+        paragraphs.push(text.slice(contentStart, match.index));
+        paragraphs.push(text.slice(match.index, tagEnd + 1));
+        contentStart = tagEnd + 1;
+        imageStartPattern.lastIndex = contentStart;
+    }
+
+    paragraphs.push(text.slice(contentStart));
+    return paragraphs;
+}
+
+function findListBoundary(text, startIndex) {
+    const structuralTagPattern = new RegExp(STRUCTURAL_TAG_PATTERN.source, 'g');
+    structuralTagPattern.lastIndex = startIndex;
+    let match;
+
+    while ((match = structuralTagPattern.exec(text)) !== null) {
+        if (!parseListMarker(match[0])) return match.index;
+    }
+
+    return text.length;
+}
+
+function findContainingTableEnd(text, startIndex) {
+    const tableMarkerPattern = /\(table\)/g;
+    let isInsideTable = false;
+    let match;
+
+    while ((match = tableMarkerPattern.exec(text)) !== null && match.index < startIndex) {
+        isInsideTable = !isInsideTable;
+    }
+
+    if (!isInsideTable) return -1;
+    return match ? match.index + '(table)'.length : text.length;
+}
+
+function splitParagraphAtListTags(text) {
+    if (/^\(img(?=\s*\||[;)])/.test(text)) return [text];
+
+    const listMarkerPattern = new RegExp(LIST_MARKER_PATTERN.source, 'g');
+    const paragraphs = [];
+    let contentStart = 0;
+    let match;
+
+    while ((match = listMarkerPattern.exec(text)) !== null) {
+        const tableEnd = findContainingTableEnd(text, match.index);
+        if (tableEnd >= 0) {
+            listMarkerPattern.lastIndex = tableEnd;
+            continue;
+        }
+
+        const listMarker = match[0];
+        const listEnd = findListBoundary(text, match.index + listMarker.length);
+
+        paragraphs.push(text.slice(contentStart, match.index));
+        paragraphs.push(text.slice(match.index, listEnd));
+        contentStart = listEnd;
+        listMarkerPattern.lastIndex = listEnd;
+    }
+
+    paragraphs.push(text.slice(contentStart));
+    return paragraphs;
+}
+
+function parseImageMarker(marker) {
+    const imageTag = marker.trim();
+    const tagEnd = findTagEnd(imageTag, 0);
+    if (!imageTag.startsWith('(img') || tagEnd !== imageTag.length - 1) return null;
+
+    const fields = Object.create(null);
+    const pipeSyntax = imageTag.match(/^\(img\s*\|/);
+
+    if (pipeSyntax) {
+        const values = imageTag.slice(pipeSyntax[0].length, -1).split('|').map(value => value.trim());
+        [fields.url, fields.caption, fields.source, fields.description, fields.backgroundColor, fields.textColor] = values;
+        return fields;
+    }
+
+    const parameters = imageTag
+        .slice('(img'.length, -1)
+        .replace(/^\s*;\s*/, '')
+        .trim();
+    if (!parameters) return fields;
+
+    const fieldNames = {
+        url: 'url',
+        src: 'url',
+        legenda: 'caption',
+        caption: 'caption',
+        fonte: 'source',
+        source: 'source',
+        descricao: 'description',
+        alt: 'alt',
+        fundo: 'backgroundColor',
+        background: 'backgroundColor',
+        texto: 'textColor',
+        text: 'textColor',
+        titulo: 'title',
+        title: 'title',
+        largura: 'width',
+        width: 'width',
+        altura: 'height',
+        height: 'height',
+        classe: 'className',
+        class: 'className',
+        id: 'id',
+        loading: 'loading',
+        decoding: 'decoding',
+        role: 'role'
+    };
+
+    parameters.split(';').forEach(parameter => {
+        const fieldMatch = parameter.match(/^\s*\(([^)]+)\)\s*([\s\S]*)$/);
+        if (!fieldMatch) return;
+
+        const fieldName = fieldMatch[1]
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase();
+        const field = Object.prototype.hasOwnProperty.call(fieldNames, fieldName)
+            ? fieldNames[fieldName]
+            : null;
+        const value = fieldMatch[2].trim();
+
+        if (field) {
+            fields[field] = value;
+        } else if (/^(?:aria-[a-z][a-z0-9-]*|data-[a-z][a-z0-9-]*)$/.test(fieldName)) {
+            if (!fields.attributes) fields.attributes = Object.create(null);
+            fields.attributes[fieldName] = value;
+        }
+    });
+
+    return fields;
+}
+
+function escapeHtml(value) {
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function splitTitleAtStructuralTag(text) {
+    const headingMatch = text.match(/^\s*(#{1,6})\s*/);
+    if (!headingMatch) return [text];
+
+    const titleContentStart = headingMatch[0].length;
+    const titleContent = text.slice(titleContentStart);
+    const boundary = STRUCTURAL_TAG_PATTERN.exec(titleContent);
+
+    if (!boundary) return [text];
+
+    const heading = `${headingMatch[1]} ${titleContent.slice(0, boundary.index)}`;
+    const remainingContent = titleContent.slice(boundary.index);
+    return [heading, remainingContent];
+}
+
+function splitParagraphAtTitleLines(text) {
+    if (/^\s*\((?:precode|codeblock|pre)\)/.test(text)) return [text];
+
+    const headingStart = /\r?\n[ \t]*(?=#{1,6})/g;
+    const paragraphs = [];
+    let contentStart = 0;
+    let match;
+
+    while ((match = headingStart.exec(text)) !== null) {
+        paragraphs.push(text.slice(contentStart, match.index));
+        contentStart = match.index + match[0].length;
+    }
+
+    paragraphs.push(text.slice(contentStart));
+    return paragraphs;
+}
+
+function splitParagraphAtCodeblocks(text) {
+    if (/^\s*\((?:precode|pre)\)/.test(text)) return [text];
+
+    const codeblockStart = /(^|\r?\n)[ \t]*\(codeblock\)/g;
+    const paragraphs = [];
+    let contentStart = 0;
+    let match;
+
+    while ((match = codeblockStart.exec(text)) !== null) {
+        const markerStart = match.index + match[0].length - '(codeblock)'.length;
+        const codeContentStart = markerStart + '(codeblock)'.length;
+        const codeContent = text.slice(codeContentStart);
+        const boundary = STRUCTURAL_TAG_PATTERN.exec(codeContent);
+        const codeblockEnd = boundary ? codeContentStart + boundary.index : text.length;
+
+        paragraphs.push(text.slice(contentStart, match.index));
+        paragraphs.push(text.slice(markerStart, codeblockEnd));
+        contentStart = codeblockEnd;
+
+        if (!boundary) {
+            contentStart = text.length;
+            break;
+        }
+
+        codeblockStart.lastIndex = codeblockEnd;
+    }
+
+    paragraphs.push(text.slice(contentStart));
+    return paragraphs;
+}
+
+function addAutoClosingTagBoundaries(text, tagName) {
+    const blockTagPattern = new RegExp(`\\(${tagName}\\)|\\(/${tagName}\\)`, 'g');
+    const openBlocks = [];
+    const pairedBlocks = new Map();
+    let blockTag;
+
+    while ((blockTag = blockTagPattern.exec(text)) !== null) {
+        if (blockTag[0] === `(${tagName})`) {
+            openBlocks.push(blockTag.index);
+        } else if (openBlocks.length > 0) {
+            pairedBlocks.set(openBlocks.pop(), blockTag.index);
+        }
+    }
+
+    const blockStartPattern = new RegExp(`\\(${tagName}\\)`, 'g');
+    let contentStart = 0;
+    let output = '';
+
+    while ((blockTag = blockStartPattern.exec(text)) !== null) {
+        const closingIndex = pairedBlocks.get(blockTag.index);
+        if (closingIndex !== undefined) {
+            blockStartPattern.lastIndex = closingIndex + `(/${tagName})`.length;
+            continue;
+        }
+
+        const contentStartIndex = blockTag.index + `(${tagName})`.length;
+        const content = text.slice(contentStartIndex);
+        const structuralBoundary = STRUCTURAL_TAG_PATTERN.exec(content);
+        const paragraphBoundaryIndex = text.indexOf('(p)', contentStartIndex);
+        const structuralBoundaryIndex = structuralBoundary
+            ? contentStartIndex + structuralBoundary.index
+            : text.length;
+        const contentEnd = Math.min(structuralBoundaryIndex, paragraphBoundaryIndex < 0 ? text.length : paragraphBoundaryIndex);
+
+        output += text.slice(contentStart, blockTag.index);
+        output += `(p)(${tagName})(p)`;
+        output += text.slice(contentStartIndex, contentEnd);
+        output += `(p)(/${tagName})(p)`;
+        contentStart = contentEnd;
+
+        if (contentEnd === text.length) break;
+        blockStartPattern.lastIndex = contentEnd;
+    }
+
+    return output + text.slice(contentStart);
+}
+
+function addAutoClosingBlockBoundaries(text) {
+    return ['block', 'box'].reduce(
+        (currentText, tagName) => addAutoClosingTagBoundaries(currentText, tagName),
+        text
+    );
+}
+
+function addAutoClosingTableBoundaries(text) {
+    const tableMarkerPattern = /\(table\)/g;
+    let contentStart = 0;
+    let output = '';
+    let tableMarker;
+
+    while ((tableMarker = tableMarkerPattern.exec(text)) !== null) {
+        const tableContentStart = tableMarker.index + '(table)'.length;
+        const closingTableIndex = text.indexOf('(table)', tableContentStart);
+        const paragraphBoundaryIndex = text.indexOf('(p)', tableContentStart);
+        const hasLegacyClosingTag = closingTableIndex >= 0
+            && (paragraphBoundaryIndex < 0 || closingTableIndex < paragraphBoundaryIndex);
+        const structuralTagPattern = new RegExp(STRUCTURAL_TAG_PATTERN.source, 'g');
+        structuralTagPattern.lastIndex = tableContentStart;
+        const structuralBoundary = structuralTagPattern.exec(text);
+        const structuralBoundaryIndex = structuralBoundary
+            ? structuralBoundary.index
+            : text.length;
+        const boundaryIndex = Math.min(
+            structuralBoundaryIndex,
+            paragraphBoundaryIndex < 0 ? text.length : paragraphBoundaryIndex
+        );
+
+        output += text.slice(contentStart, tableMarker.index);
+
+        if (hasLegacyClosingTag) {
+            const closingTagEnd = closingTableIndex + '(table)'.length;
+            output += `(p)${text.slice(tableMarker.index, closingTagEnd)}(p)`;
+            contentStart = closingTagEnd;
+            tableMarkerPattern.lastIndex = closingTagEnd;
+            continue;
+        }
+
+        output += `(p)${text.slice(tableMarker.index, boundaryIndex)}(table)(p)`;
+        contentStart = boundaryIndex;
+
+        if (boundaryIndex === text.length) break;
+        tableMarkerPattern.lastIndex = boundaryIndex;
+    }
+
+    return output + text.slice(contentStart);
+}
+
+function addPrecodeBoundaries(text) {
+    const precodeStartPattern = /\(precode\)/g;
+    let contentStart = 0;
+    let output = '';
+    let match;
+
+    while ((match = precodeStartPattern.exec(text)) !== null) {
+        const precodeContentStart = match.index + '(precode)'.length;
+        const precodeContent = text.slice(precodeContentStart);
+        const structuralBoundary = STRUCTURAL_TAG_PATTERN.exec(precodeContent);
+        const paragraphBoundaryIndex = text.indexOf('(p)', precodeContentStart);
+        const structuralBoundaryIndex = structuralBoundary
+            ? precodeContentStart + structuralBoundary.index
+            : text.length;
+        const precodeEnd = Math.min(
+            structuralBoundaryIndex,
+            paragraphBoundaryIndex < 0 ? text.length : paragraphBoundaryIndex
+        );
+
+        output += text.slice(contentStart, match.index);
+        output += '(p)(precode)';
+        output += text.slice(precodeContentStart, precodeEnd);
+        output += '(p)';
+        contentStart = precodeEnd;
+
+        if (precodeEnd === text.length) break;
+        precodeStartPattern.lastIndex = precodeEnd;
+    }
+
+    return output + text.slice(contentStart);
+}
+
+function addParagraphAlignmentBoundaries(text) {
+    return text.replace(
+        /\(p;[ \t]*\(alinhar\)[ \t]*(centralizar|direita)[ \t]*\)/gi,
+        marker => `(p)${marker}`
+    );
+}
+
 // ::: 1 - RECEBE O TEXTO, REMOVE ESPAÇOS E QUEBRAS EXCESSIVAS E PROCESSA PARÁGRAFOS :::
+const AUTO_GENERATE_DELAY = 1000;
+let autoGenerateTimeout;
+
 function generateText() {
+    clearTimeout(autoGenerateTimeout);
+    autoGenerateTimeout = null;
     
     // let textInput = document.getElementById('textInput').value;
-    let textInputValue = textInput.value;
+    const textInputValue = addAutoClosingTableBoundaries(
+        addPrecodeBoundaries(
+            addAutoClosingBlockBoundaries(
+                addParagraphAlignmentBoundaries(textInput.value)
+            )
+        )
+    );
     
     // Reset references array at the start of each generation
     references = [];
     
     // Divide o texto em parágrafos usando (p)
-    const paragraphs = textInputValue.split('(p)').map(p => p.trim()).filter(p => p.length > 0);
+    const paragraphs = textInputValue
+        .split('(p)')
+        .flatMap(splitParagraphAtCodeblocks)
+        .flatMap(splitParagraphAtImageMarkers)
+        .flatMap(splitParagraphAtListTags)
+        .flatMap(splitParagraphAtTitleLines)
+        .flatMap(splitTitleAtStructuralTag)
+        .map(paragraph => /^(?:\(codeblock\)|\(precode\))/.test(paragraph) ? paragraph : paragraph.trim())
+        .filter(paragraph => paragraph.length > 0);
     
     // Variáveis que recebem os diversos processamentos ao longo do script e que vão ser inseridas nas divs
     htmlOutput = '';
@@ -168,14 +536,169 @@ function generateText() {
     }
 }
 
-// function removeEspacamentoDuplicado(html) {
-//     // Regex que encontra uma ou mais repetições consecutivas de <p><br></p>
-//     const regex = /(<p><br><\/p>\s*)+/g;
-    
-//     // Substitui qualquer repetição por apenas uma ocorrência
-//     return html.replace(regex, '<p><br></p>\n\n');
-// }
+textInput.addEventListener('input', () => {
+    clearTimeout(autoGenerateTimeout);
+    autoGenerateTimeout = setTimeout(() => {
+        autoGenerateTimeout = null;
+        generateText();
+    }, AUTO_GENERATE_DELAY);
+});
 
+function romanNumeralToNumber(numeral) {
+    const normalizedNumeral = numeral.toUpperCase();
+    const validRomanNumeral = /^(?=.+)M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$/;
+    if (!validRomanNumeral.test(normalizedNumeral)) return null;
+
+    const values = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
+    let total = 0;
+
+    for (let index = 0; index < normalizedNumeral.length; index++) {
+        const currentValue = values[normalizedNumeral[index]];
+        const nextValue = values[normalizedNumeral[index + 1]] || 0;
+        total += currentValue < nextValue ? -currentValue : currentValue;
+    }
+
+    return total;
+}
+
+function parseOrderedListOptions(options) {
+    if (!options) return null;
+
+    const [styleToken, startToken] = options.split(/\s+/);
+    if (/^0\d+$/.test(styleToken) && !startToken) {
+        const start = Number(styleToken);
+        return Number.isSafeInteger(start)
+            ? { listStyle: 'decimal-leading-zero', start }
+            : null;
+    }
+
+    const normalizedStyle = styleToken
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+    const isUppercase = styleToken === styleToken.toUpperCase() && styleToken !== styleToken.toLowerCase();
+    let listStyle;
+
+    if (['i', 'roman', 'romano', 'romanos'].includes(normalizedStyle)) {
+        listStyle = isUppercase ? 'upper-roman' : 'lower-roman';
+    } else if (['a', 'alpha', 'alfabetico', 'alfabetica'].includes(normalizedStyle)) {
+        listStyle = isUppercase ? 'upper-alpha' : 'lower-alpha';
+    } else if (['decimal', '0', 'zero'].includes(normalizedStyle)) {
+        listStyle = 'decimal-leading-zero';
+    } else {
+        return null;
+    }
+
+    let start = null;
+    if (startToken) {
+        if (listStyle.endsWith('roman')) {
+            start = romanNumeralToNumber(startToken);
+        } else if (listStyle.endsWith('alpha') && /^[a-z]$/i.test(startToken)) {
+            start = startToken.toUpperCase().charCodeAt(0) - 64;
+        } else if (listStyle === 'decimal-leading-zero' && /^\d+$/.test(startToken)) {
+            const numericStart = Number(startToken);
+            if (Number.isSafeInteger(numericStart)) start = numericStart;
+        }
+    }
+
+    return { listStyle, start };
+}
+
+function parseNestedListItems(paragraph) {
+    const listMarkerPattern = new RegExp(LIST_MARKER_PATTERN.source, 'g');
+    const matches = [];
+    let match;
+
+    while ((match = listMarkerPattern.exec(paragraph)) !== null) {
+        matches.push({ marker: match[0], index: match.index });
+    }
+
+    const rootItems = [];
+    const parentStack = [];
+
+    matches.forEach((listMatch, index) => {
+        const marker = parseListMarker(listMatch.marker);
+        const contentStart = listMatch.index + listMatch.marker.length;
+        const contentEnd = index + 1 < matches.length ? matches[index + 1].index : paragraph.length;
+        const item = {
+            type: marker.type,
+            options: marker.options,
+            content: paragraph.slice(contentStart, contentEnd).trim(),
+            children: []
+        };
+        const level = Math.min(marker.level, parentStack.length + 1);
+
+        if (level === 1) {
+            rootItems.push(item);
+        } else {
+            parentStack[level - 2].children.push(item);
+        }
+
+        parentStack.length = level;
+        parentStack[level - 1] = item;
+    });
+
+    return rootItems;
+}
+
+function capitalizeListItemText(text) {
+    return text.replace(/^\s*([a-záéíóúàèìòùâêîôûãõçñäëïöü])/i, (match, firstLetter) => firstLetter.toUpperCase());
+}
+
+function renderNestedLists(items, indentation = 0) {
+    let html = '';
+    let index = 0;
+
+    while (index < items.length) {
+        const listType = items[index].type;
+        let groupEnd = index + 1;
+        while (groupEnd < items.length && items[groupEnd].type === listType) groupEnd++;
+
+        const group = items.slice(index, groupEnd);
+        const optionsItem = group.find(item => item.options);
+        const listOptions = listType === 'ol' && optionsItem
+            ? parseOrderedListOptions(optionsItem.options)
+            : null;
+        let listStyle = listOptions ? listOptions.listStyle : '';
+        let firstItemContent = group[0].content;
+
+        if (listType === 'ol' && !listOptions) {
+            const styleMatch = firstItemContent.match(/^\((x|X|i|I|0)\)\s*/);
+            if (styleMatch) {
+                const listStyles = {
+                    x: 'lower-alpha',
+                    X: 'upper-alpha',
+                    i: 'lower-roman',
+                    I: 'upper-roman',
+                    0: 'decimal-leading-zero'
+                };
+                listStyle = listStyles[styleMatch[1]];
+                firstItemContent = firstItemContent.slice(styleMatch[0].length);
+            }
+        }
+
+        const indent = ' '.repeat(indentation);
+        const itemIndent = `${indent}  `;
+        const styleAttribute = listStyle ? ` style="list-style-type: ${listStyle};"` : '';
+        const startAttribute = listOptions && listOptions.start !== null
+            ? ` start="${listOptions.start}"`
+            : '';
+        html += `${indent}<${listType}${styleAttribute}${startAttribute}>\n`;
+
+        group.forEach((item, itemIndex) => {
+            const content = itemIndex === 0 ? firstItemContent : item.content;
+            const nestedLists = item.children.length
+                ? `\n${renderNestedLists(item.children, indentation + 4)}${itemIndent}`
+                : '';
+            html += `${itemIndent}<li>${converteInlineTags(capitalizeListItemText(content))}${nestedLists}</li>\n`;
+        });
+
+        html += `${indent}</${listType}>\n`;
+        index = groupEnd;
+    }
+
+    return html;
+}
 
 // ::: 2 - PROCESSA OS PARÁGRAFOS ::: 
 function processarParagrafos(paragraphs) {
@@ -194,17 +717,22 @@ function processarParagrafos(paragraphs) {
     } 
     
     else if (paragraph.startsWith('(precode)')) {
-        const precodeContent = paragraph.replace('(precode)', '');
-        htmlOutput += `<pre>\n<code>${converteInlineTags(precodeContent)}</code>\n</pre>\n\n`;
+        const precodeContent = paragraph
+            .slice('(precode)'.length)
+            .replace(/^\r?\n/, '')
+            .replace(/\r?\n$/, '');
+        htmlOutput += `<pre><code>${converteInlineTags(precodeContent)}</code></pre>\n\n`;
     }
 
     else if (paragraph.startsWith('(codeblock)')) {
-        
-        const codeblockContent = paragraph.replace('(codeblock)', '').trim();
+        const codeblockContent = paragraph
+            .slice('(codeblock)'.length)
+            .replace(/^\r?\n/, '')
+            .replace(/\r?\n$/, '');
         
         htmlOutput += `<div style="background: #ffffff; border: solid gray; border-width: 0.01em 0.01em 0.01em 0.8em; padding: 0.02em 0.6em; overflow: auto; width: auto;">\n\n`;
             
-        htmlOutput += `  <pre style="margin: 0; line-height: 125%;">${converteHtmlToEntityNames(codeblockContent)}</pre>\n\n</div>\n\n`;
+        htmlOutput += `  <pre style="margin: 0; line-height: 125%;">\n${converteHtmlToEntityNames(codeblockContent)}\n</pre>\n\n</div>\n\n`;
     }
     
     else {
@@ -235,7 +763,7 @@ function processarParagrafos(paragraphs) {
             const boxContent = paragraph.replace('(/box)', '').trim();
             
             // Envolve o conteúdo com a tag </div>
-            htmlOutput += `${boxContent}</div>\n\n\n`;
+            htmlOutput += `${boxContent}</div>\n\n`;
 
 
         } else if (paragraph.startsWith('(block)')) {
@@ -269,125 +797,75 @@ function processarParagrafos(paragraphs) {
             htmlOutput += `<hr>\n\n`;
 
 
-        } else if (paragraph.startsWith('(ul)')) {
+        } else if (/^\((?:ul|ol)[ \t]*\d*(?:;[^)]*)?\)/.test(paragraph)) {
+            htmlOutput += renderNestedLists(parseNestedListItems(paragraph)) + '\n';
 
-            const listItems = paragraph.split('(ul)').map(item => item.trim()).filter(item => item.length > 0);
-            
-            // #### TESTE (24/10)
-            // Aqui entra replace para tornar a primeira letra em maiúscula
-            const listItemsPrimeiraMaiuscula = listItems.map(item => 
-                item.replace(/^\s*([a-záéíóúàèìòùâêîôûãõçñäëïöü])/i, (match, p1) => p1.toUpperCase())
-            );
-            // #### TESTE
-            
-            
-            
-            htmlOutput += '<ul>\n' + listItemsPrimeiraMaiuscula.map(item => `  <li>${converteInlineTags(item)}</li>`).join('\n') + '\n</ul>\n\n';
-
-        } else if (paragraph.startsWith('(ol)')) {
-            // Split by (ol) and keep non-empty items
-            const listItems = paragraph.split('(ol)').map(item => item.trim()).filter(item => item.length > 0);
-
-            // First, check if there's a style marker in the first item
-            let listStyle = '';
-            let modifiedItems = [...listItems]; // Create a copy of the items array
-
-            // Check if first item starts with a style marker
-            if (modifiedItems.length > 0) {
-                const firstItem = modifiedItems[0];
-                
-                // Check for style markers at the beginning of the first item
-                if (firstItem.startsWith('(x)')) {
-                    modifiedItems[0] = firstItem.replace(/^\(x\)\s*/, '').trim();
-                    listStyle = 'lower-alpha';
-                } else if (firstItem.startsWith('(X)')) {
-                    modifiedItems[0] = firstItem.replace(/^\(X\)\s*/, '').trim();
-                    listStyle = 'upper-alpha';
-                } else if (firstItem.startsWith('(i)')) {
-                    modifiedItems[0] = firstItem.replace(/^\(i\)\s*/, '').trim();
-                    listStyle = 'lower-roman';
-                } else if (firstItem.startsWith('(I)')) {
-                    modifiedItems[0] = firstItem.replace(/^\(I\)\s*/, '').trim();
-                    listStyle = 'upper-roman';
-                } else if (firstItem.startsWith('(0)')) {
-                    modifiedItems[0] = firstItem.replace(/^\(0\)\s*/, '').trim();
-                    listStyle = 'decimal-leading-zero';
-                }
+        } else if (paragraph.startsWith('(img')) {
+            const image = parseImageMarker(paragraph);
+            if (!image) {
+                htmlOutput += convertedText + '\n\n';
+                return;
             }
 
-            // Capitalizes the first letter of each item
-            const listItemsPrimeiraMaiuscula = modifiedItems.map(item => 
-                item.replace(/^\s*([a-záéíóúàèìòùâêîôûãõçñäëïöü])/i, (match, p1) => p1.toUpperCase())
-            );
-
-            // Render the list with the appropriate style
-            if (listStyle) {
-                htmlOutput += `<ol style="list-style-type: ${listStyle};">\n` + 
-                    listItemsPrimeiraMaiuscula.map(item => `  <li>${converteInlineTags(item)}</li>`).join('\n') + 
-                    '\n</ol>\n\n';
-            } else {
-                htmlOutput += '<ol>\n' + 
-                    listItemsPrimeiraMaiuscula.map(item => `  <li>${converteInlineTags(item)}</li>`).join('\n') + 
-                    '\n</ol>\n\n';
-            }
-
-        } else if (paragraph.startsWith('(img |')) {
-            // Processa figure e insere imagem de marcação
-            const imgContent = paragraph.replace('(img |', '').replace(/\)$/, '').trim();
             const autoFigureNumber = photoNumber++;
+            const imgUrl = (image.url || '').trim();
+            const imgFigureCaption = image.caption || 'Legenda da imagem';
+            const imgDescription = image.description || '';
+            const isPlaceholder = !imgUrl || imgUrl.toUpperCase() === 'URL';
+            const imgBackgroundColor = (image.backgroundColor || 'yellow').replace(/^#/, '');
+            const imgTextColor = (image.textColor || 'black').replace(/^#/, '');
+            const placeholderWidth = encodeURIComponent(image.width || '500');
+            const placeholderHeight = encodeURIComponent(image.height || '300');
+            const placeholderUrl = `https://placehold.co/${placeholderWidth}x${placeholderHeight}/${encodeURIComponent(imgBackgroundColor)}/${encodeURIComponent(imgTextColor)}.png?text=${encodeURIComponent(imgFigureCaption)}`;
+            const renderedUrl = isPlaceholder ? placeholderUrl : imgUrl;
+            const imgAlt = image.alt || imgDescription || 'Descrição abaixo da imagem.';
+            const imgAttributes = [
+                ['alt', imgAlt],
+                ['title', image.title],
+                ['width', image.width],
+                ['height', image.height],
+                ['class', image.className],
+                ...Object.entries(image.attributes || {})
+            ]
+                .filter(([, value]) => value)
+                .map(([name, value]) => ` ${name}="${escapeHtml(value)}"`)
+                .join('');
+            const imgFigureCaptionDestacado = destacarPalavras(escapeHtml(imgFigureCaption));
+            const imgDescriptionDestacado = destacarPalavras(escapeHtml(imgDescription));
+            const imageListId = contador++;
 
-            // Split by | but preserve parentheses in the content
-            const parts = imgContent.split('|').map(item => item.trim());
-            const imgUrl = parts[0];
-            const imgFigureCaption = parts[1];
-            let imgSource = parts[2];
-            const imgDescription = parts[3];
-            let imgBackgroundColor = parts[4];
-            let imgTextColor = parts[5];
-
-            if (imgBackgroundColor === "FUNDO") imgBackgroundColor = "yellow"; 
-            
-            if (imgTextColor === "TEXTO") imgTextColor = "black";
-
-
-            // Palavras proibidas em legenda e descrição de fotos
-            const imgFigureCaptionDestacado = destacarPalavras(imgFigureCaption);
-            const imgDescriptionDestacado = destacarPalavras(imgDescription);
-
-            // CÓDIGO PARA ADICIONAR URL DA FOTO VALENDO
             htmlOutput += `<figure style="text-align: center;">\n\n`;
-            
-            let imgSourceUrl;
-            
-            if (imgUrl === 'URL'){
-                htmlOutput += `  <img src="https://placehold.co/500x300/${imgBackgroundColor}/${imgTextColor}.png?text=${imgFigureCaptionDestacado}" alt="Descrição abaixo da imagem.">\n\n`;
-                htmlListaDeImagens += `<img src="https://placehold.co/500x300/${imgBackgroundColor}/${imgTextColor}.png?text=${imgFigureCaptionDestacado}">\n\n`;
+            htmlOutput += `  <img src="${escapeHtml(renderedUrl)}"${imgAttributes}>\n\n`;
+
+            if (isPlaceholder) {
+                htmlListaDeImagens += `<img src="${escapeHtml(renderedUrl)}"${imgAttributes}>\n\n`;
             } else {
-                htmlOutput += `  <img src="${imgUrl || ''}" alt="Descrição abaixo da imagem.">\n\n`;
-                htmlListaDeImagens += `<a href="#${contador}" onclick="copiaUrl('${imgUrl}')"><img id="${contador}" src="${imgUrl || ''}"></a>\n`;
-                // imgSourceUrl = imgUrl;
-
-                if (imgSource === "FONTE") imgSource = "";
+                htmlListaDeImagens += `<a href="#${imageListId}" onclick="copiaUrl(this.querySelector('img').getAttribute('src'))"><img id="${imageListId}" src="${escapeHtml(imgUrl)}"${imgAttributes}></a>\n`;
             }
-            contador++;
 
-            htmlOutput += `  <p>Figura ${autoFigureNumber} - ${imgFigureCaptionDestacado || '\n'}</p>\n\n`;
-            
-            htmlOutput += `  <p><sub>Fonte: ${imgSource || imgUrl}</sub></p>\n\n`;
+            htmlOutput += `  <p>Figura ${autoFigureNumber} - ${imgFigureCaptionDestacado}</p>\n\n`;
 
-            htmlOutput += `  <p style="text-align: left;"><sub>Descrição da imagem: ${imgDescriptionDestacado || ''}</sub></p>\n\n`;
+            const imgSource = image.source || (isPlaceholder ? '' : imgUrl);
+            if (imgSource) {
+                htmlOutput += `  <p><sub>Fonte: ${escapeHtml(imgSource)}</sub></p>\n\n`;
+            }
+            if (imgDescription) {
+                htmlOutput += `  <p style="text-align: left;"><sub>Descrição da imagem: ${imgDescriptionDestacado}</sub></p>\n\n`;
+            }
 
             htmlOutput += `</figure>\n\n`;
 
-        } else if (paragraph.startsWith('(pcent)')){
-            const paragraphCentralized = paragraph.replace('(pcent)', '').trim();
-
-            htmlOutput += `<p style="text-align: center">${converteInlineTags(paragraphCentralized)}</p>\n\n`;
-        
         } else {
+            const alignmentMatch = paragraph.match(/^\(p;[ \t]*\(alinhar\)[ \t]*(centralizar|direita)[ \t]*\)/i);
 
-            // Adiciona o texto convertido no HTML
-            htmlOutput += convertedText + '\n\n';
+            if (alignmentMatch) {
+                const alignment = alignmentMatch[1].toLowerCase() === 'centralizar' ? 'center' : 'right';
+                const paragraphContent = paragraph.slice(alignmentMatch[0].length).trim();
+                htmlOutput += `<p style="text-align: ${alignment};">${converteInlineTags(paragraphContent)}</p>\n\n`;
+            } else {
+                // Adiciona o texto convertido no HTML
+                htmlOutput += convertedText + '\n\n';
+            }
         }
     }
 });
@@ -419,26 +897,17 @@ function copiaUrl(url){
 function converteTitulos(text) {
 
     const textAjustado = limpaTexto(text);
-    // console.log(textAjustado);
 
-    // Regex para detectar títulos
-    const titleRegex = /^(#{1,6})\s*(.+?)\s*#{1,6}$/;
+    // O marcador final é opcional para manter compatibilidade com títulos antigos
+    const titleRegex = /^(#{1,6})\s*(.+?)(?:\s+#{1,6})?$/;
 
     
     // Se o texto corresponder ao padrão de título, retorna a tag de título
     const match = textAjustado.match(titleRegex);
     if (match) {
         const level = match[1].length; // O número de hashtags define o nível do título
-        // console.log(level);
-        const tituloPalavrasProibidas = destacarPalavras(match[2]);
-        // console.log(tituloPalavrasProibidas);
-
-        if (htmlOutput === '') {
-            return `<h${level}>${tituloPalavrasProibidas.trim()}</h${level}>`;
-        } else {
-            return `<h${level}>${tituloPalavrasProibidas.trim()}</h${level}>`;
-            // return `<p><br></p>\n\n<h${level}>${tituloPalavrasProibidas.trim()}</h${level}>`;
-        }
+        const tituloFormatado = converteInlineTags(match[2]);
+        return `<h${level}>${tituloFormatado.trim()}</h${level}>`;
     }
 
     // Se não for título, retorna o texto original
@@ -448,29 +917,29 @@ function converteTitulos(text) {
 
 // Define o texto das teclas de atalhos e botões simultaneamente
 const atalhos = {
-    h1: {marcador: " # ", tecla: "1"},
-    h2: {marcador: " ## ", tecla: "2"},
-    h3: {marcador: " ### ", tecla: "3"},
-    h4: {marcador: " #### ", tecla: "4"},
-    h5: {marcador: " ##### ", tecla: "5"},
-    h6: {marcador: " ###### ", tecla: "6"},
-    ul2: {marcador: "(ul)", tecla: "a"},
-    table: {marcador: "\n(p)(table)\n\n(table)(p)\n", tecla: "b", antes: "\n(p)(table)\n", depois: "\n(table)(p)\n"},
-    code: {marcador: "(code)", tecla: "c"},
-    precode: {marcador: "(precode)", tecla: "ç"},
-    ul: {marcador: "(ul)", tecla: "d"},
-    ol: {marcador: "(ol)", tecla: "f"},
+    h1: {marcador: "# ", tecla: "1"},
+    h2: {marcador: "## ", tecla: "2"},
+    h3: {marcador: "### ", tecla: "3"},
+    h4: {marcador: "#### ", tecla: "4"},
+    h5: {marcador: "##### ", tecla: "5"},
+    h6: {marcador: "###### ", tecla: "6"},
+    // ul2: {marcador: "(ul) ", tecla: "a"},
+    table: {marcador: "(table)", tecla: "b", prefixOnly: true},
+    code: {marcador: "(code) ", tecla: "c"},
+    precode: {marcador: "(precode) ", tecla: "ç", prefixOnly: true},
+    ul: {marcador: "(ul) ", tecla: "d"},
+    ol: {marcador: "(ol) ", tecla: "f"},
     th: {marcador: "(th)", tecla: "h"},
-    img: {marcador: "\n(img | URL | LEGENDA | FONTE | DESCRIÇÃO | FUNDO | TEXTO)(p)\n", tecla: "i"},
+    img: {marcador: "(img)", tecla: "i"},
     thcentralizado: {marcador: "(th):", tecla: "j"},
-    blockquote: {marcador: "\n(p)(block)(p)\n\n(p)(/block)(p)\n", tecla: "k", antes: "\n(p)(block)(p)\n\n", depois: "\n\n(p)(/block)(p)\n" },
-    hr: {marcador: "(linha)", tecla: "l"},
-    codeblock: {marcador: "(codeblock)", tecla: "n"},
-    box: {marcador: "\n(p)(box)(p)\n\n(p)(/box)(p)\n\n", tecla: "o", antes: "\n(p)(box)(p)\n\n", depois: "\n\n(p)(/box)(p)\n" },
-    pre: {marcador: "(pre)", tecla: "p"},
+    blockquote: {marcador: "(block) ", tecla: "k", prefixOnly: true},
+    hr: {marcador: "(linha) ", tecla: "l"},
+    codeblock: {marcador: "(codeblock) ", tecla: "n"},
+    box: {marcador: "(box) ", tecla: "o", prefixOnly: true},
+    pre: {marcador: "(pre) ", tecla: "p"},
     br: {marcador: "(br)", tecla: "q"},
-    ref: {marcador: "(ref [ ] )", tecla: "r", antes: "(ref [", depois: "])"},
-    p: {marcador: "(p)", tecla: "s"},
+    ref: {marcador: "(ref [ ])", tecla: "r", antes: "(ref [", depois: "])"},
+    p: {marcador: "(p) ", tecla: "s"},
     sub: {marcador: "(sub)", tecla: "u"},
     strong: {marcador: "(st)", tecla: "x"},
     sup: {marcador: "(sup)", tecla: "y"},
@@ -537,7 +1006,46 @@ function insertTextAtCursor(text) {
 
     // Foco de volta para a área de texto
     textInput.focus();
+    notifyTextInputChanged();
 }
+
+function notifyTextInputChanged() {
+    textInput.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function replaceTextRange(text, start, end) {
+    textInput.setRangeText(text, start, end, 'end');
+    notifyTextInputChanged();
+}
+
+function insertShortcutAtSelection(shortcut) {
+    const start = textInput.selectionStart;
+    const end = textInput.selectionEnd;
+
+    if (start !== end && shortcut.prefixOnly) {
+        const selectedText = textInput.value.slice(start, end);
+        replaceTextRange(`${shortcut.marcador}${selectedText}`, start, end);
+        textInput.focus();
+        return;
+    }
+
+    if (start !== end && shortcut.antes && shortcut.depois) {
+        const selectedText = textInput.value.slice(start, end);
+        replaceTextRange(`${shortcut.antes}${selectedText}${shortcut.depois}`, start, end);
+        textInput.focus();
+        return;
+    }
+
+    insertTextAtCursor(shortcut.marcador);
+}
+
+document.querySelectorAll('#markerToolbar [data-marker-key]').forEach(button => {
+    button.addEventListener('mousedown', event => event.preventDefault());
+    button.addEventListener('click', () => {
+        const shortcut = atalhos[button.dataset.markerKey];
+        insertShortcutAtSelection(shortcut);
+    });
+});
 
 // Definições das teclas de atalho
 addEventListener('keydown', function(event){
@@ -569,7 +1077,7 @@ textInput.addEventListener('keydown', function(event) {
 
     if (event.altKey && event.key.toLowerCase() === atalhos["precode"]["tecla"]) {
         event.preventDefault(); // Evita o comportamento padrão
-        insertTextAtCursor(atalhos["precode"]["marcador"] + '\n'); // Insere o texto "(precode)"
+        insertShortcutAtSelection(atalhos["precode"]);
     }
     
     if (event.altKey && event.key.toLowerCase() === atalhos["code"]["tecla"]) {
@@ -664,59 +1172,17 @@ textInput.addEventListener('keydown', function(event) {
 
     if (event.altKey && event.key === atalhos["table"]["tecla"]) {
         event.preventDefault(); // Evita o comportamento padrão
-        
-        // Pega a posição de início e fim da seleção de texto
-        let start = textInput.selectionStart;
-        let end = textInput.selectionEnd;
-        
-        // O texto selecionado
-        let selectedText = textInput.value.substring(start, end);
-        
-        // Adiciona os marcadores (p)(table) antes e depois da seleção
-        let before = atalhos["table"]["antes"];
-        let after = atalhos["table"]["depois"];
-        let newText = before + selectedText + after;
-        
-        // Atualiza o conteúdo do textInput com os marcadores
-        textInput.setRangeText(newText, start, end, 'end');
+        insertShortcutAtSelection(atalhos["table"]);
     }
 
     if (event.altKey && event.key === atalhos["box"]["tecla"]) {
         event.preventDefault(); // Evita o comportamento padrão
-        
-        // Pega a posição de início e fim da seleção de texto
-        let start = textInput.selectionStart;
-        let end = textInput.selectionEnd;
-        
-        // O texto selecionado
-        let selectedText = textInput.value.substring(start, end);
-        
-        // Adiciona os marcadores (box) antes e depois da seleção
-        let before = atalhos["box"]["antes"];
-        let after = atalhos["box"]["depois"];
-        let newText = before + selectedText + after;
-        
-        // Atualiza o conteúdo do textInput com os marcadores
-        textInput.setRangeText(newText, start, end, 'end');
+        insertShortcutAtSelection(atalhos["box"]);
     } 
 
     if (event.altKey && event.key === atalhos["blockquote"]["tecla"]) {
         event.preventDefault(); // Evita o comportamento padrão
-        
-        // Pega a posição de início e fim da seleção de texto
-        let start = textInput.selectionStart;
-        let end = textInput.selectionEnd;
-        
-        // O texto selecionado
-        let selectedText = textInput.value.substring(start, end);
-        
-        // Adiciona os marcadores (block) antes e depois da seleção
-        let before = atalhos["blockquote"]["antes"];
-        let after = atalhos["blockquote"]["depois"];
-        let newText = before + selectedText + after;
-        
-        // Atualiza o conteúdo do textInput com os marcadores
-        textInput.setRangeText(newText, start, end, 'end');
+        insertShortcutAtSelection(atalhos["blockquote"]);
     } 
 
     if (event.altKey && event.ctrlKey && event.key === atalhos["ul"]["tecla"]) {
@@ -735,7 +1201,7 @@ textInput.addEventListener('keydown', function(event) {
         );
 
         // Atualiza o conteúdo uma única vez, preservando o restante do texto.
-        textInput.setRangeText(newText, start, end, 'end');
+        replaceTextRange(newText, start, end);
     } else if (event.altKey && event.key.toLowerCase() === atalhos["ul"]["tecla"]) {
         event.preventDefault(); // Evita o comportamento padrão
         insertTextAtCursor(atalhos["ul"]["marcador"]); // Insere o texto "(ul)"
@@ -778,7 +1244,7 @@ textInput.addEventListener('keydown', function(event) {
         let newText = processedLines.join('\n');
         
         // Atualiza o conteúdo do textInput com o novo texto sem perder o restante do conteúdo
-        textInput.setRangeText(newText, start, end, 'end');
+        replaceTextRange(newText, start, end);
     } else if (event.altKey && event.key.toLowerCase() === atalhos["ol"]["tecla"]) {
         event.preventDefault(); // Evita o comportamento padrão
         insertTextAtCursor(atalhos["ol"]["marcador"]); // Insere o texto "(ol)"
@@ -795,13 +1261,31 @@ textInput.addEventListener('keydown', function(event) {
         if (selectedText) {
             // If text is selected, wrap it in the reference markup
             let newText = `(ref [${selectedText}])`;
-            textInput.setRangeText(newText, start, end, 'end');
+            replaceTextRange(newText, start, end);
         } else {
             // If no text is selected, insert the empty reference markup
             insertTextAtCursor(atalhos["ref"]["marcador"]);
         }
     }
+
+    if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "l") {
+        insertTextAtCursor(loremText[Math.floor(Math.random() * (loremText.length - 1))]);
+    }
+    
+    if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "f") {
+        const randomImageIndex = Math.floor(Math.random() * (randomImages.length - 1));
+        insertTextAtCursor(`(img; (url) https://letrante.vercel.app/${randomImages[randomImagesCounter % (randomImages.length)]}.jpg)\n\n`);
+        randomImagesCounter++;
+    }
+
+
 });
+
+let randomImagesCounter = 0;
+
+const randomImages = ['amazonia', 'folha', 'cidade', 'tiradentes'];
+
+const loremText = ['Lorem ipsum dolor sit amet, consectetur adipiscing elit. Morbi dapibus scelerisque augue, egestas malesuada urna tempus ut. Aliquam volutpat est dui, eu venenatis risus tincidunt eget. Nunc maximus sapien et odio laoreet facilisis. ', 'Sed eleifend imperdiet massa, ac sollicitudin purus tincidunt a. Morbi a dui dictum tellus euismod lobortis. Nunc ut fringilla orci. Donec suscipit massa nec ante vestibulum, sit amet mollis neque congue. Proin nisi augue, mollis sit amet tempus ac, eleifend non nisl. ', 'Nam sit amet leo aliquet eros ultrices feugiat id id felis. Nullam sed dapibus purus. Morbi risus dui, elementum vitae nibh eget, commodo luctus nulla. Vestibulum placerat dui non risus dapibus, non sodales justo rutrum. Maecenas vel nisl metus. ', 'Suspendisse porttitor sit amet arcu non pulvinar. Mauris id felis rhoncus, varius nunc a, lobortis risus. Praesent non elit ac orci rhoncus vulputate. Orci varius natoque penatibus et magnis dis parturient montes, nascetur ridiculus mus. ', 'Aliquam imperdiet nunc leo, et porta ante sodales et. Maecenas ullamcorper libero ante, eget pharetra risus congue ac. Etiam efficitur condimentum odio et porttitor. Maecenas dapibus nunc ac orci vehicula placerat. Nulla ultrices pellentesque nisl non varius. ', 'Donec faucibus enim quis auctor sagittis. Nulla dolor est, vulputate ut elementum a, tristique nec tortor. Duis molestie placerat tortor vitae molestie. Aenean dictum tellus et hendrerit pretium. Maecenas congue felis ut lectus feugiat, ac tempus nisl porttitor. ', 'Cras massa nunc, aliquam vel semper sollicitudin, facilisis at nisl. Phasellus blandit ipsum at consectetur auctor. Ut egestas vestibulum diam in varius. Nulla feugiat lacus vel mollis consequat. Mauris lacinia ante vel luctus fermentum. ', 'Maecenas sed erat dictum, egestas risus non, suscipit ex. Maecenas nec lacus eu lorem varius interdum volutpat a tortor. Etiam ac aliquet felis, sit amet dignissim lacus. '];
 
 // ::: FUNÇÃO PARA SALVAR O TRABALHO NO LOCAL STORAGE :::
 function salvarTexto() {
@@ -814,6 +1298,7 @@ function carregarTexto() {
     const textoSalvo = localStorage.getItem('textoSalvo');
     if (textoSalvo) {
         textInput.value = textoSalvo;
+        notifyTextInputChanged();
     }
 }
 
@@ -850,6 +1335,7 @@ function parseCell(cell) {
 function textToHtmlTable(text, columnSeparator = ";", rowSeparator = ";;") {
     // Substitui "\;" por valores temporários que não interferem na separação
     text = text.replace(/\\;/g, "__ESCAPED_SEMICOLON__");
+    text = text.replace(/\((ol[ \t]*\d*);([^)]*)\)/g, "($1__ESCAPED_LIST_OPTION_SEPARATOR__$2)");
 
     const rows = text.split(rowSeparator).map(row => row.trim());
     let html = "<table border='1' align='center'>\n";
@@ -895,80 +1381,30 @@ function textToHtmlTable(text, columnSeparator = ";", rowSeparator = ";;") {
             if (cell && !cell.merged) {
                 let tag = cell.isHeader ? 'th' : 'td';
                 let style = cell.alignCenter ? ' style="text-align: center;"' : '';
-                html += `    <${tag}${style}${cell.rowspan > 1 ? ` rowspan="${cell.rowspan}"` : ""}${cell.colspan > 1 ? ` colspan="${cell.colspan}"` : ""}>${converteInlineTags(cell.content)}</${tag}>\n`;
+                const cellContent = cell.content.replace(/__ESCAPED_LIST_OPTION_SEPARATOR__/g, ';');
+                const hasListMarker = new RegExp(LIST_MARKER_PATTERN.source).test(cellContent);
+                const renderedCellContent = hasListMarker ? cellContent : converteInlineTags(cellContent);
+                html += `    <${tag}${style}${cell.rowspan > 1 ? ` rowspan="${cell.rowspan}"` : ""}${cell.colspan > 1 ? ` colspan="${cell.colspan}"` : ""}>${renderedCellContent}</${tag}>\n`;
             }
         });
         html += "  </tr>\n";
     });
 
-    html += "</table>\n\n";
-    html += "<p><br></p>";
+    html += "</table>";
 
     // Reverte os valores temporários para ";"
-    html = html.replace(/__ESCAPED_SEMICOLON__/g, ";");
+    html = html
+        .replace(/__ESCAPED_SEMICOLON__/g, ";")
+        .replace(/__ESCAPED_LIST_OPTION_SEPARATOR__/g, ";");
     // console.log(html);
 
-    // Converte lista dentro de tabela
     html = html.replace(/<(td|th)>(.*?)<\/\1>/g, (match, tag, content) => {
-        // Captura o texto antes do primeiro (ul) ou (ol)
-        const beforeList = content.split(/\s*\(ul\)/)[0].split(/\s*\(ol\)/)[0];
-        // console.log(beforeList);
-        const itemsUl = content.split(/\s*\(ul\)/).slice(1); // Divide e ignora a parte antes do primeiro (ul)
-        const itemsOl = content.split(/\s*\(ol\)/).slice(1); // Divide e ignora a parte antes do primeiro (ol)
-        
-        let listHtml = content; // Default to the original content
-        
-        // Função para capitalizar a primeira letra
-        const capitalizarPrimeiraLetra = (text) => {
-            return text.replace(/^\s*([a-záéíóúàèìòùâêîôûãõçñäëïöü])/i, (match, p1) => p1.toUpperCase());
-        }
-        
-        if (itemsUl.length > 0 && itemsUl[0].trim() !== '') {
-            // Capitaliza a primeira letra de cada item da lista não ordenada
-            const listItems = itemsUl.map(item => {
-                const capitalizedItem = capitalizarPrimeiraLetra(item.trim());
-                return `\n        <li>${capitalizedItem}</li>`;
-            }).join('');
-            
-            listHtml = `${beforeList}\n      <ul>${listItems}\n      </ul>\n`;
-        } else if (itemsOl.length > 0 && itemsOl[0].trim() !== '') {
-            // Cria uma cópia para poder modificar o array
-            let modifiedItems = [...itemsOl];
-            let listStyle = '';
-            
-            // Verifica se o primeiro item tem um marcador de estilo
-            if (modifiedItems[0].startsWith('(x)')) {
-                modifiedItems[0] = modifiedItems[0].replace(/^\(x\)\s*/, '');
-                listStyle = 'lower-alpha';
-            } else if (modifiedItems[0].startsWith('(X)')) {
-                modifiedItems[0] = modifiedItems[0].replace(/^\(X\)\s*/, '');
-                listStyle = 'upper-alpha';
-            } else if (modifiedItems[0].startsWith('(i)')) {
-                modifiedItems[0] = modifiedItems[0].replace(/^\(i\)\s*/, '');
-                listStyle = 'lower-roman';
-            } else if (modifiedItems[0].startsWith('(I)')) {
-                modifiedItems[0] = modifiedItems[0].replace(/^\(I\)\s*/, '');
-                listStyle = 'upper-roman';
-            } else if (modifiedItems[0].startsWith('(0)')) {
-                modifiedItems[0] = modifiedItems[0].replace(/^\(0\)\s*/, '');
-                listStyle = 'decimal-leading-zero';
-            }
-            
-            // Capitaliza a primeira letra de cada item da lista ordenada
-            const listItems = modifiedItems.map(item => {
-                const capitalizedItem = capitalizarPrimeiraLetra(item.trim());
-                return `\n        <li>${capitalizedItem}</li>`;
-            }).join('');
-            
-            // Aplica o estilo apropriado
-            if (listStyle) {
-                listHtml = `${beforeList}\n      <ol style="list-style-type: ${listStyle};">${listItems}\n      </ol>\n`;
-            } else {
-                listHtml = `${beforeList}\n      <ol>${listItems}\n      </ol>\n`;
-            }
-        }
+        const listMarker = new RegExp(LIST_MARKER_PATTERN.source).exec(content);
+        if (!listMarker) return match;
 
-        return `<${tag}>${listHtml}</${tag}>`;
+        const beforeList = converteInlineTags(content.slice(0, listMarker.index));
+        const listItems = parseNestedListItems(content.slice(listMarker.index));
+        return `<${tag}>${beforeList}${renderNestedLists(listItems)}</${tag}>`;
     });
 
     return html;

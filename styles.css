@@ -2,7 +2,7 @@
 
 :root {
     --height: 35vh;
-    --normal-text: 15px;
+    --normal-text: 16px;
     --regular-font: 'JetBrains Mono', sans-serif;
     --input-font: 'JetBrains Mono', monospace;
     --special-font: 'Boldonse', 'JetBrains Mono', monospace;
@@ -79,12 +79,12 @@ header a:hover {
     text-decoration: underline;
 }
 
-h1 {font-size: 3.0rem;}
-h2 {font-size: 2.6rem;}
-h3 {font-size: 2.4rem;}
-h4 {font-size: 2.0rem;}
-h5 {font-size: 1.6rem;}
-h6 {font-size: 1.4rem;}
+h1 {font-size: 2.7rem;}
+h2 {font-size: 2.0rem;}
+h3 {font-size: 1.7rem;}
+h4 {font-size: 1.4rem;}
+h5 {font-size: 1.3rem;}
+h6 {font-size: 1.1rem;}
 
 h1, h2, h3, h4, h5, h6 {
     margin: 2rem 0 0.6rem 0;
@@ -148,42 +148,117 @@ footer {
     font-family: var(--input-font);
 }
 
-.buttons {
-    max-width: 100%;
+.editor-controls {
     display: flex;
-    justify-content: left;
-    align-items: flex-start;
-    gap: 10px;
-    margin-top: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    margin-top: 4px;
+}
+
+.marker-toolbar {
+    display: flex;
+    /* flex: 0 0 auto; */
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.marker-toolbar__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 38px;
+    min-height: 32px;
+    padding: 5px 8px;
+    border: 1px solid #333;
+    background: transparent;
+    color: #333;
+    font-family: var(--input-font);
+    font-size: 0.75rem;
+    cursor: pointer;
+}
+
+.marker-toolbar__icon {
+    display: inline-block;
+    font-family: 'Material Symbols Outlined';
+    font-size: 20px;
+    font-style: normal;
+    font-weight: normal;
+    line-height: 1;
+    letter-spacing: normal;
+    text-transform: none;
+    white-space: nowrap;
+    direction: ltr;
+    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    -webkit-font-feature-settings: 'liga';
+    font-feature-settings: 'liga';
+    -webkit-font-smoothing: antialiased;
+}
+
+.marker-toolbar__button:hover {
+    background: #000;
+    color: #fff;
+}
+
+.marker-toolbar__button:focus-visible {
+    outline: 2px solid #ff5132;
+    outline-offset: 2px;
+}
+
+.buttons {
+    /* flex: 1 0 auto; */
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 6px;
+    margin-top: 0;
 }
 
 .buttons button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 38px;
+    min-height: 32px;
+    padding: 5px 8px;
+    white-space: nowrap;
     cursor: pointer;
-
 }
-
 
 #copyTextButton,
 #copyHtmlButton,
-#openPdfPanel,
 #generateButton,
 #shortcutsButton {
     font-family: var(--regular-font);
     font-size: 0.8rem;
     font-weight: bold;
-    text-transform: uppercase;
-    padding: 8px 16px;
     border: 0;
+}
+
+#copyTextButton .marker-toolbar__icon {
+    font-size: 18px;
+}
+
+#copyHtmlButton {
+    padding: 3px 6px;
+}
+
+#copyHtmlButton .marker-toolbar__icon {
+    font-size: 25px;
+    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 25;
 }
 
 #generateButton {
     color: black;
     background-color: #ff5132;
     margin-left: auto;
+    /* padding: 0 12px; */
 }
 
 #copyTextButton,
-#openPdfPanel,
 #copyHtmlButton {
     color: white;
     background-color: black;
@@ -219,11 +294,25 @@ footer {
 }
 
 #htmlResultado ul,
-#htmlResultado ol,
+#htmlResultado ol {
+    padding-inline-start: 1.5rem;
+    list-style-position: inside;
+    text-indent: 0;
+}
+
+#htmlResultado li > ul,
+#htmlResultado li > ol {
+    margin-block: 0.35rem;
+}
+
 #referencias ul,
 #referencias ol {
     text-indent: 1.5rem;
     list-style-position: inside;
+}
+
+#htmlResultado div {
+    margin-bottom: 2rem;
 }
 
 #htmlListaDeImagens {
@@ -307,21 +396,6 @@ blockquote {
     border: 0;
 }
 
-.pdf-viewer {
-    max-width: 100%;
-    width: 100%;
-    height: var(--height);
-    min-height: 150px;
-    overflow: auto;
-    resize: vertical;
-}
-
-.pdf-controls {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 12px;
-}
-
 .file-input {
     display: inline-block;
     font-family: var(--regular-font);
@@ -334,14 +408,3 @@ blockquote {
     padding: 8px 16px;
     cursor: pointer;
 }
-
-#pdfPanel {
-    display: none;
-}
-
-/* Usar 1080 px */
-/* @media screen and (max-width: 1100px) {
-    #pdfPanel {
-        display: none;
-    }
-} */

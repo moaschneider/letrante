@@ -32,13 +32,12 @@ Os marcadores são escritos no próprio texto. Use `(p)` para separar parágrafo
 
 | Marcador | Função | HTML gerado | Atalho |
 | --- | --- | --- | --- |
-| `(p)` | Separa parágrafos. | `<p>` | Alt + S |
-| `# Título #` até `###### Título ######` | Cria títulos de nível 1 a 6. | `<h1>` a `<h6>` | Alt + 1 a Alt + 6 |
+| `(p)` | Separa parágrafos. Também aceita `(p; (alinhar) centralizar)` ou `(p; (alinhar) direita)` para alinhar o parágrafo. | `<p>` ou `<p style="text-align: center;">` / `<p style="text-align: right;">` | Alt + S |
+| `# Título` até `###### Título` | Cria títulos de nível 1 a 6; o título termina na próxima tag estrutural, como `(p)`. Quebras de linha e espaços repetidos dentro dele são normalizados. O marcador final `#` continua aceito por compatibilidade. | `<h1>` a `<h6>` | Alt + 1 a Alt + 6 |
 | `(st)texto(st)` | Aplica negrito. | `<strong>` | Alt + X |
 | `(em)texto(em)` | Aplica itálico. | `<em>` | Alt + Z |
 | `(sub)texto(sub)` | Formata texto subscrito. | `<sub>` | Alt + U |
 | `(sup)texto(sup)` | Formata texto sobrescrito. | `<sup>` | Alt + Y |
-| `(pcent)texto` | Centraliza um parágrafo. | `<p style="text-align: center">` | — |
 | `(br)` | Insere uma quebra de linha. | `<br>` | Alt + Q |
 | `(linha)` | Insere uma linha horizontal. | `<hr>` | Alt + L |
 
@@ -46,31 +45,33 @@ Os marcadores são escritos no próprio texto. Use `(p)` para separar parágrafo
 
 | Marcador | Função | HTML gerado | Atalho |
 | --- | --- | --- | --- |
-| `(ul)item` | Cria um item de lista não ordenada; repita `(ul)` para cada item. | `<ul><li>` | Alt + D |
-| `(ol)item` | Cria um item de lista ordenada; repita `(ol)` para cada item. | `<ol><li>` | Alt + F |
-| `(x)`, `(X)`, `(i)`, `(I)` ou `(0)` após o primeiro `(ol)` | Define a numeração como letras minúsculas/maiúsculas, algarismos romanos minúsculos/maiúsculos ou números com zero à esquerda. | `<ol style="list-style-type: ...">` | — |
+| `(ul)item`, `(ul2)item` ou `(ul 2)item` | Cria itens não ordenados; indique o nível a partir do segundo. Saltos de nível são limitados ao próximo nível disponível. | `<ul><li>` aninhado | Alt + D |
+| `(ol)item`, `(ol2)item` ou `(ol 2)item` | Cria itens ordenados; indique o nível a partir do segundo. Saltos de nível são limitados ao próximo nível disponível. | `<ol><li>` aninhado | Alt + F |
+| `(ol; i)`, `(ol; romanos)` ou `(ol; ROMANOS)` | Define algarismos romanos minúsculos ou maiúsculos. `(ol; a)` e `(ol; A)` definem letras minúsculas ou maiúsculas; `(ol; decimal)`, `(ol; 0)` e `(ol; zero)` definem decimal com zero à esquerda. | `<ol style="list-style-type: ...">` | — |
+| `(ol; ROMANOS III)`, `(ol; i v)`, `(ol; A C)`, `(ol; alfabético f)`, `(ol; decimal 3)` ou `(ol; 05)` | Define o estilo e o início da numeração: III inicia em 3, v em 5, C em 3, f em 6 e 05 em 5. | `<ol style="list-style-type: ..." start="...">` | — |
+| `(x)`, `(X)`, `(i)`, `(I)` ou `(0)` após o primeiro `(ol)` | Marcadores antigos de estilo continuam aceitos. | `<ol style="list-style-type: ...">` | — |
 
 ### Tabelas e imagens
 
 | Marcador | Função | HTML gerado | Atalho |
 | --- | --- | --- | --- |
-| `(table) ... (table)` | Delimita uma tabela. Separe células com `;` e linhas com `;;`. | `<table><tr><td>` | Alt + B |
+| `(table)` | Inicia uma tabela, que segue até a próxima tag estrutural, inclusive um título (`#` a `######`). Tabelas antigas com `(table)` de fechamento continuam aceitas. Separe células com `;` e linhas com `;;`. | `<table><tr><td>` | Alt + B |
 | `(th)` | Define uma célula de cabeçalho. | `<th>` | Alt + H |
 | `(th):` | Define uma célula de cabeçalho centralizada. | `<th style="text-align: center">` | Alt + J |
 | `:` no início de uma célula | Centraliza o conteúdo da célula. | `<td style="text-align: center">` | — |
 | `(colspan=n)` / `(rowspan=n)` | Mescla uma célula por colunas ou linhas, usando `n` como quantidade. | Atributos `colspan="n"` / `rowspan="n"` em `<td>` ou `<th>` | — |
-| `(img | URL | LEGENDA | FONTE | DESCRIÇÃO)` | Insere uma imagem com legenda, fonte e descrição. | `<figure>`, `<img>` e elementos de legenda/fonte | Alt + I |
+| `(img)` | Insere uma imagem de marcação. Também aceita parâmetros separados por `;`, como `(url)`, `(legenda)`, `(fonte)`, `(descrição)`, `(fundo)`, `(texto)`, `(alt)`, `(largura)` e `(altura)`. Não precisa de `(p)` antes ou depois. | `<figure>`, `<img>` e metadados opcionais | Alt + I |
 
 ### Citações, caixas e código
 
 | Marcador | Função | HTML gerado | Atalho |
 | --- | --- | --- | --- |
-| `(block)` / `(/block)` | Abre e fecha uma citação longa. | `<blockquote>` | Alt + K |
-| `(box)` / `(/box)` | Abre e fecha uma caixa de conteúdo destacada. | `<div>` com estilos | Alt + O |
+| `(block)` | Inicia uma citação longa; o conteúdo segue até a próxima tag estrutural, inclusive um título (`#` a `######`). `(/block)` continua aceito para citações antigas. | `<blockquote>` | Alt + K |
+| `(box)` | Inicia uma caixa de conteúdo destacada; o conteúdo segue até a próxima tag estrutural, inclusive um título (`#` a `######`). `(/box)` continua aceito para caixas antigas. | `<div>` com estilos | Alt + O |
 | `(code)texto(code)` | Formata um trecho de código em linha. | `<code>` | Alt + C |
 | `(pre)` | Preserva espaços e formatação do texto que vem após o marcador. | `<div style="white-space: pre-wrap">` | Alt + P |
-| `(precode)` | Cria um bloco de código com as tags HTML `<pre><code>`. | `<pre><code>` | Alt + Ç |
-| `(codeblock)` | Cria um bloco de código formatado e exibe tags HTML como texto. | `<div><pre>` | Alt + N |
+| `(precode)` | Inicia um bloco de código; o conteúdo segue até a próxima tag estrutural, inclusive um título (`#` a `######`), preservando quebras de linha e indentação. | `<pre><code>` | Alt + Ç |
+| `(codeblock)` | Inicia um bloco de código formatado; o conteúdo segue até a próxima tag estrutural, como `(p)`, `(ul)`, `(table)` ou um título (`#` a `######`), sem precisar de tag de fechamento. Preserva a indentação e as quebras de linha internas. | `<div><pre>` | Alt + N |
 | `(ref [texto da referência])` | Marca uma referência, reunida automaticamente na saída. | `<ul><li>` na lista de referências | Alt + R |
 
 ## Futuras melhorias
@@ -99,4 +100,4 @@ Os marcadores são escritos no próprio texto. Use `(p)` para separar parágrafo
 
 ---
 
-*Última autalização: 26/11/2026*
+*Última autalização: 29/11/2026*
