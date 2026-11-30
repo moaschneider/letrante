@@ -19,7 +19,14 @@ function converteInlineTags(text) {
     text = text.replace(/\(code\)(.*?)\(code\)/g, '<code>$1</code>'); // Code com (code)
     text = text.replace(/\(br\)/g, '<br>'); // Insere quebra de linha <br>
 
-    // Process references
+    text = addReferenceAtReferenceList(text);
+
+    text = destacarPalavras(text);
+
+    return text;
+}
+
+function addReferenceAtReferenceList(text) {
     if (text.includes('(ref [')) {
         const refMatches = text.match(/\(ref \[(.*?)\]\)/g);
         if (refMatches) {
@@ -31,15 +38,7 @@ function converteInlineTags(text) {
                 text = text.replace(match, refText);
             });
         }
-    }      
-
-
-    // DESABILITADA MAS FUNCIONANDO
-    // Solução para não quebrar frases dentro de células de tabela (colocar (pre) no início e no fim da frase)
-    // text = text.replace(/\(pre\)(.*?)\(pre\)/g, '<span style="white-space: nowrap;">$1</span>'); // Insere tag <pre>
-
-    text = destacarPalavras(text);
-
+    }
     return text;
 }
 
@@ -49,38 +48,34 @@ function converteHtmlToEntityNames(text) {
     .replace(/>/g, '&gt;')
 }
 
-// Destacar palavras e letras "proibidas"
-const palavrasProibidas = ['alunos', 'aluno', 'aluna', 'alunas', '\\?'];
+const palavrasProibidas = [];
 const unidadesMedida = ['ºC', 'kg', 'm2', 'mm', 'km', 'L', 'ml', 'm', 'g', 'cm', 'Ω', 'KΩ', 'MΩ', 'V', 'W', 'Hz'];
 
-
 function destacarPalavras(texto) {
-    palavrasProibidas.forEach(palavra => {
-        // Tratar o ponto de interrogação separadamente
-        if (palavra === '\\?') {
-            texto = texto.replace(/([\p{L}\w]+)\?/gu, '<span style="color: red;">$1?</span>');
-        } else {
-            // Regex com bordas de palavras para outras palavras proibidas
-            const regex = new RegExp(`\\b(${palavra})\\b`, 'gi');
-            texto = texto.replace(regex, '<span style="color: red;">$1</span>');
-        }
-    });
+    // palavrasProibidas.forEach(palavra => {
+    //     // Tratar o ponto de interrogação separadamente
+    //     if (palavra === '\\?') {
+    //         texto = texto.replace(/([\p{L}\w]+)\?/gu, '<span style="color: red;">$1?</span>');
+    //     } else {
+    //         // Regex com bordas de palavras para outras palavras proibidas
+    //         const regex = new RegExp(`\\b(${palavra})\\b`, 'gi');
+    //         texto = texto.replace(regex, '<span style="color: red;">$1</span>');
+    //     }
+    // });
     
-    // Remove as barras invertidas que escapam os pontos de interrogação
-    texto = texto.replace(/\\\?/g, '?');
+    // // Remove as barras invertidas que escapam os pontos de interrogação
+    // texto = texto.replace(/\\\?/g, '?');
     
     // Destacar números sem espaço antes das unidades de medida
     unidadesMedida.forEach(unidade => {
         const regex = new RegExp(`(\\d+)(${unidade})`, 'g'); // detecta números seguidos diretamente pela unidade
         texto = texto.replace(regex, '<span style="color: red; font-weight: bold;">$1$2</span>');
     });
-    
-
 
     // Destaca palavras possivelmente quebradas com hífen
     texto = texto.replace(/(\w+[-][\s]+\w+)/gi, '<span style="color: red; font-weight: bold;">$1</span>');
 
-    // Elimina hífen e une as duas partes de palavra quebrada por hifenização. Status: desabilitada, está funcionando, só tem que avaliar pra talvez colocar em um botão.
+    // Elimina hífen e une as duas partes de palavra quebrada por hifenização.
     texto = texto.replace(/(\w+)[-][\s+](\w+)/gi, '$1$2');
 
     return texto;    
@@ -902,7 +897,6 @@ function copiaUrl(url){
 function converteTitulos(text) {
 
     const textAjustado = limpaTexto(text);
-    // console.log(textAjustado);
 
     // O marcador final é opcional para manter compatibilidade com títulos antigos
     const titleRegex = /^(#{1,6})\s*(.+?)(?:\s+#{1,6})?$/;
@@ -1273,7 +1267,25 @@ textInput.addEventListener('keydown', function(event) {
             insertTextAtCursor(atalhos["ref"]["marcador"]);
         }
     }
+
+    if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "l") {
+        insertTextAtCursor(loremText[Math.floor(Math.random() * (loremText.length - 1))]);
+    }
+    
+    if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "f") {
+        const randomImageIndex = Math.floor(Math.random() * (randomImages.length - 1));
+        insertTextAtCursor(`(img; (url) https://letrante.vercel.app/${randomImages[randomImagesCounter % (randomImages.length)]}.jpg)\n\n`);
+        randomImagesCounter++;
+    }
+
+
 });
+
+let randomImagesCounter = 0;
+
+const randomImages = ['amazonia', 'folha', 'cidade', 'tiradentes'];
+
+const loremText = ['Lorem ipsum dolor sit amet, consectetur adipiscing elit. Morbi dapibus scelerisque augue, egestas malesuada urna tempus ut. Aliquam volutpat est dui, eu venenatis risus tincidunt eget. Nunc maximus sapien et odio laoreet facilisis. ', 'Sed eleifend imperdiet massa, ac sollicitudin purus tincidunt a. Morbi a dui dictum tellus euismod lobortis. Nunc ut fringilla orci. Donec suscipit massa nec ante vestibulum, sit amet mollis neque congue. Proin nisi augue, mollis sit amet tempus ac, eleifend non nisl. ', 'Nam sit amet leo aliquet eros ultrices feugiat id id felis. Nullam sed dapibus purus. Morbi risus dui, elementum vitae nibh eget, commodo luctus nulla. Vestibulum placerat dui non risus dapibus, non sodales justo rutrum. Maecenas vel nisl metus. ', 'Suspendisse porttitor sit amet arcu non pulvinar. Mauris id felis rhoncus, varius nunc a, lobortis risus. Praesent non elit ac orci rhoncus vulputate. Orci varius natoque penatibus et magnis dis parturient montes, nascetur ridiculus mus. ', 'Aliquam imperdiet nunc leo, et porta ante sodales et. Maecenas ullamcorper libero ante, eget pharetra risus congue ac. Etiam efficitur condimentum odio et porttitor. Maecenas dapibus nunc ac orci vehicula placerat. Nulla ultrices pellentesque nisl non varius. ', 'Donec faucibus enim quis auctor sagittis. Nulla dolor est, vulputate ut elementum a, tristique nec tortor. Duis molestie placerat tortor vitae molestie. Aenean dictum tellus et hendrerit pretium. Maecenas congue felis ut lectus feugiat, ac tempus nisl porttitor. ', 'Cras massa nunc, aliquam vel semper sollicitudin, facilisis at nisl. Phasellus blandit ipsum at consectetur auctor. Ut egestas vestibulum diam in varius. Nulla feugiat lacus vel mollis consequat. Mauris lacinia ante vel luctus fermentum. ', 'Maecenas sed erat dictum, egestas risus non, suscipit ex. Maecenas nec lacus eu lorem varius interdum volutpat a tortor. Etiam ac aliquet felis, sit amet dignissim lacus. '];
 
 // ::: FUNÇÃO PARA SALVAR O TRABALHO NO LOCAL STORAGE :::
 function salvarTexto() {

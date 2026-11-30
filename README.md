@@ -100,4 +100,4 @@ Os marcadores são escritos no próprio texto. Use `(p)` para separar parágrafo
 
 ---
 
-*Última autalização: 26/11/2026*
+*Última autalização: 29/11/2026*
